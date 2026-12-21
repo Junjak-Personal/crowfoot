@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@crowfoot-v2/schema": "workspace:*"
+  },
   "scripts": {
     "dev": "vite --port 5179",
     "build": "vite build",

@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "pnpm --filter @crowfoot-v2/erd-engine dev",
     "build": "pnpm --filter @crowfoot-v2/erd-engine build",
-    "test": "pnpm --filter @crowfoot-v2/erd-engine test",
-    "typecheck": "pnpm --filter @crowfoot-v2/erd-engine typecheck",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
     "bench:node": "pnpm --filter @crowfoot-v2/erd-engine bench:node",
     "bench:browser": "pnpm --filter @crowfoot-v2/erd-engine bench:browser"
   }

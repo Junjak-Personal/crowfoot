@@ -1,3 +1,4 @@
+export * from './adapters/schemaLoader.ts'
 export * from './adapters/v1Schema.ts'
 export * from './camera.ts'
 export * from './engine.ts'

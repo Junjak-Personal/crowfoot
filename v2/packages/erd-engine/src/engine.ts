@@ -1,4 +1,9 @@
 import {
+  computeFocusTableIds,
+  type LoadSchemaInput,
+  loadErdFromSchema,
+} from './adapters/schemaLoader.ts'
+import {
   CAMERA_LIMITS,
   computeFitCamera,
   getViewportWorldBounds,
@@ -26,18 +31,21 @@ import { DEFAULT_THEME, type ErdTheme } from './theme.ts'
 import type {
   Box2D,
   DiffDisplayMode,
+  EngineSnapshot,
   EngineStats,
   ErdCamera,
   ErdDocument,
-  ErdGroup,
-  ErdMemo,
   ErdRelation,
   ErdTable,
+  FocusDepth,
+  FocusState,
   GroupMetrics,
   HitTarget,
   LodThresholds,
+  LodTier,
   Point2D,
   SelectionState,
+  ShowMode,
   TableMetrics,
 } from './types.ts'
 
@@ -65,6 +73,8 @@ type DragInteraction =
       readonly starts: ReadonlyMap<string, Point2D>
     }
 
+const ZOOM_STEP_FACTOR = 1.25
+
 export class ErdEngine {
   private readonly container: HTMLElement
   private readonly sceneCanvas: HTMLCanvasElement
@@ -77,6 +87,9 @@ export class ErdEngine {
   private readonly onStats?: (stats: EngineStats) => void
   private readonly onSelectionChange?: (selection: SelectionState) => void
   private readonly onActiveTableChange?: (tableId: string | null) => void
+
+  private readonly listeners = new Set<() => void>()
+  private snapshot: EngineSnapshot
 
   private width = 1
   private height = 1
@@ -115,6 +128,10 @@ export class ErdEngine {
   private camera: ErdCamera = { x: 0, y: 0, zoom: 1 }
   private tween: CameraTween | null = null
   private diffMode: DiffDisplayMode = 'overlay'
+  private showMode: ShowMode = 'ALL_FIELDS'
+  private showGroups = true
+  private focusState: FocusState = null
+  private hiddenTableIds = new Set<string>()
   private hoveredTableId: string | null = null
   private activeTableId: string | null = null
   private selection: SelectionState = { kind: 'none' }
@@ -149,6 +166,7 @@ export class ErdEngine {
     this.onStats = options.onStats
     this.onSelectionChange = options.onSelectionChange
     this.onActiveTableChange = options.onActiveTableChange
+    this.snapshot = this.buildSnapshot()
 
     this.container.style.position = this.container.style.position || 'relative'
     this.container.style.overflow = 'hidden'
@@ -177,6 +195,54 @@ export class ErdEngine {
     this.bindEvents()
   }
 
+  /** React `useSyncExternalStore`-compatible subscription API. */
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  /** Returns an immutable snapshot reference for `useSyncExternalStore`. */
+  readonly getSnapshot = (): EngineSnapshot => this.snapshot
+
+  private buildSnapshot(): EngineSnapshot {
+    const selectedTableIds =
+      this.selection.kind === 'nodes' ? Array.from(this.selection.ids) : []
+    const selectedGroupId =
+      this.selection.kind === 'group' ? this.selection.groupId : null
+
+    const tableVisibility: Record<string, boolean> = {}
+    for (const t of this.document.tables) {
+      tableVisibility[t.id] = this.tablesById.has(t.id)
+    }
+
+    return {
+      zoom: this.camera.zoom,
+      lodTier: this.effectiveLodTier(),
+      activeTableId: this.activeTableId,
+      hoveredTableId: this.hoveredTableId,
+      selectedTableIds,
+      selectedGroupId,
+      diffMode: this.diffMode,
+      hasDiff: this.document.diff.hasDiff,
+      diffSummary: this.document.diff.summary,
+      showMode: this.showMode,
+      showGroups: this.showGroups,
+      focusState: this.focusState,
+      hiddenTableIds: Array.from(this.hiddenTableIds),
+      tableVisibility,
+      stats: this.getStats(),
+    }
+  }
+
+  private emitSnapshot(): void {
+    this.snapshot = this.buildSnapshot()
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+
   private createCanvasLayer(zIndex: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas')
     canvas.style.position = 'absolute'
@@ -202,9 +268,22 @@ export class ErdEngine {
     }
   }
 
+  loadSchema(input: LoadSchemaInput): void {
+    this.setDocument(loadErdFromSchema(input))
+  }
+
+  getDocument(): ErdDocument {
+    return this.document
+  }
+
   setDocument(doc: ErdDocument): void {
     this.document = doc
     this.diffMode = doc.diff.mode
+    this.focusState = null
+    this.hiddenTableIds.clear()
+    for (const t of doc.tables) {
+      if (t.hidden) this.hiddenTableIds.add(t.id)
+    }
     this.hoveredTableId = null
     this.activeTableId = null
     this.selection = { kind: 'none' }
@@ -213,6 +292,7 @@ export class ErdEngine {
 
     this.rebuildIndexes()
     this.fitView(0)
+    this.emitSnapshot()
   }
 
   setDiffMode(mode: DiffDisplayMode): void {
@@ -221,10 +301,86 @@ export class ErdEngine {
     this.renderer.invalidateTableCache()
     this.rebuildIndexes()
     this.markAllDirty()
+    this.emitSnapshot()
   }
 
   getDiffMode(): DiffDisplayMode {
     return this.diffMode
+  }
+
+  setShowMode(mode: ShowMode): void {
+    if (this.showMode === mode) return
+    this.showMode = mode
+    this.renderer.invalidateTableCache()
+    this.renderer.invalidateEdgeCache()
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  setShowGroups(show: boolean): void {
+    if (this.showGroups === show) return
+    this.showGroups = show
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  selectTable(
+    tableId: string | null,
+    options: { readonly reveal?: boolean; readonly durationMs?: number } = {},
+  ): void {
+    this.setActiveTable(tableId)
+    if (tableId && options.reveal) {
+      this.fitView(options.durationMs ?? 260, [tableId])
+    }
+  }
+
+  focusTable(tableId: string | null, depth: FocusDepth = 1): void {
+    if (tableId === null) {
+      if (this.focusState === null) return
+      this.focusState = null
+    } else {
+      const exists = this.document.tables.some((t) => t.id === tableId)
+      if (!exists) return
+      this.focusState = { tableId, depth }
+    }
+    this.rebuildIndexes()
+    this.fitView(260)
+    this.emitSnapshot()
+  }
+
+  toggleTableVisibility(tableId: string): void {
+    if (this.hiddenTableIds.has(tableId)) {
+      this.hiddenTableIds.delete(tableId)
+    } else {
+      this.hiddenTableIds.add(tableId)
+    }
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  setHiddenTableIds(ids: readonly string[]): void {
+    this.hiddenTableIds = new Set(ids)
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  showAllTables(): void {
+    if (this.hiddenTableIds.size === 0 && this.focusState === null) return
+    this.hiddenTableIds.clear()
+    this.focusState = null
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  hideAllTables(): void {
+    this.hiddenTableIds = new Set(this.document.tables.map((t) => t.id))
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
   }
 
   getCamera(): ErdCamera {
@@ -237,21 +393,32 @@ export class ErdEngine {
     this.preferVectorTables = false
     this.scheduleZoomSettle()
     this.markAllDirty()
+    this.emitSnapshot()
   }
 
-  fitView(durationMs = 260): void {
+  fitView(durationMs = 260, targetTableIds?: readonly string[]): void {
     const boxes: Box2D[] = []
-    for (const m of this.tableMetricsById.values()) {
-      boxes.push(m.box)
+    if (targetTableIds && targetTableIds.length > 0) {
+      for (const id of targetTableIds) {
+        const m = this.tableMetricsById.get(id)
+        if (m) boxes.push(m.box)
+      }
+    } else {
+      for (const m of this.tableMetricsById.values()) {
+        boxes.push(m.box)
+      }
+      if (this.focusState === null) {
+        for (const memo of this.document.memos) {
+          boxes.push({
+            x: memo.x,
+            y: memo.y,
+            width: memo.width,
+            height: memo.height,
+          })
+        }
+      }
     }
-    for (const memo of this.document.memos) {
-      boxes.push({
-        x: memo.x,
-        y: memo.y,
-        width: memo.width,
-        height: memo.height,
-      })
-    }
+
     const bounds = unionBoxes(boxes)
     if (!bounds) return
 
@@ -260,6 +427,7 @@ export class ErdEngine {
       this.tween = null
       this.camera = target
       this.markAllDirty()
+      this.emitSnapshot()
       return
     }
 
@@ -272,6 +440,14 @@ export class ErdEngine {
     this.markAllDirty()
   }
 
+  zoomIn(): void {
+    this.zoomBy(ZOOM_STEP_FACTOR)
+  }
+
+  zoomOut(): void {
+    this.zoomBy(1 / ZOOM_STEP_FACTOR)
+  }
+
   zoomBy(factor: number): void {
     const center: Point2D = { x: this.width * 0.5, y: this.height * 0.5 }
     this.setCamera(zoomCameraAt(this.camera, this.camera.zoom * factor, center))
@@ -282,6 +458,7 @@ export class ErdEngine {
     this.hoveredTableId = tableId
     this.overlayDirty = true
     this.scheduleFrame()
+    this.emitSnapshot()
   }
 
   setActiveTable(tableId: string | null): void {
@@ -290,6 +467,7 @@ export class ErdEngine {
     this.onActiveTableChange?.(tableId)
     this.overlayDirty = true
     this.scheduleFrame()
+    this.emitSnapshot()
   }
 
   getTableScreenRect(tableId: string): Box2D | null {
@@ -308,6 +486,15 @@ export class ErdEngine {
     }
   }
 
+  private effectiveLodTier(): LodTier {
+    const zoomTier = resolveLodTier(this.camera.zoom, this.lodThresholds)
+    if (zoomTier === 'group-only') {
+      return this.showGroups ? 'group-only' : 'table-name'
+    }
+    if (this.showMode === 'TABLE_NAME') return 'table-name'
+    return zoomTier
+  }
+
   getStats(): EngineStats {
     const avgFrameMs =
       this.frameSamples.length === 0
@@ -323,7 +510,7 @@ export class ErdEngine {
       totalTables: this.tablesById.size,
       visibleRelations: this.lastVisibleRelations,
       totalRelations: this.relationsById.size,
-      lodTier: resolveLodTier(this.camera.zoom, this.lodThresholds),
+      lodTier: this.effectiveLodTier(),
       zoom: this.camera.zoom,
       hoveredTableId: this.hoveredTableId,
       activeTableId: this.activeTableId,
@@ -342,8 +529,10 @@ export class ErdEngine {
   async exportPng(options: ExportPngOptions): Promise<Blob> {
     const allBoxes: Box2D[] = []
     for (const m of this.tableMetricsById.values()) allBoxes.push(m.box)
-    for (const gm of this.groupMetricsById.values()) {
-      allBoxes.push(gm.box, gm.headerBox)
+    if (this.showGroups) {
+      for (const gm of this.groupMetricsById.values()) {
+        allBoxes.push(gm.box, gm.headerBox)
+      }
     }
     for (const memo of this.document.memos) {
       allBoxes.push({ x: memo.x, y: memo.y, width: memo.width, height: memo.height })
@@ -359,11 +548,11 @@ export class ErdEngine {
         tables: Array.from(this.tablesById.values()),
         visibleTableIds: allTableIds,
         visibleRelations: allRelations,
-        groups: this.document.groups,
-        groupMetricsById: this.groupMetricsById,
+        groups: this.showGroups ? this.document.groups : [],
+        groupMetricsById: this.showGroups ? this.groupMetricsById : new Map(),
         tableMetricsById: this.tableMetricsById,
         tablesById: this.tablesById,
-        groupedTableIds: this.groupedTableIds,
+        groupedTableIds: this.showGroups ? this.groupedTableIds : new Set(),
         memos: this.document.memos,
         highlightedTableIds: new Set(),
         highlightedRelationIds: new Set(),
@@ -384,6 +573,7 @@ export class ErdEngine {
 
   destroy(): void {
     this.destroyed = true
+    this.listeners.clear()
     if (this.rafId !== null) cancelAnimationFrame(this.rafId)
     if (this.zoomSettleTimer !== null) clearTimeout(this.zoomSettleTimer)
     this.resizeObserver.disconnect()
@@ -392,47 +582,64 @@ export class ErdEngine {
     this.overlayCanvas.remove()
   }
 
+  private shapeTableForShowMode(table: ErdTable): ErdTable {
+    if (this.showMode !== 'KEY_ONLY') return table
+    return {
+      ...table,
+      columns: table.columns.filter(
+        (c) => c.isPrimaryKey || c.isForeignKey || (this.diffMode !== 'off' && c.diff !== undefined),
+      ),
+    }
+  }
+
   private computeVisibleSubset(): {
     readonly activeTables: readonly ErdTable[]
     readonly activeRelations: readonly ErdRelation[]
   } {
-    if (this.diffMode !== 'only') {
-      const activeTables = this.document.tables.filter(
-        (t) => !t.hidden && !(this.diffMode === 'off' && t.diff?.kind === 'removed'),
+    let focusSet: Set<string> | null = null
+    if (this.focusState) {
+      focusSet = computeFocusTableIds(
+        this.document.relations,
+        this.focusState.tableId,
+        this.focusState.depth,
       )
-      const visibleSet = new Set(activeTables.map((t) => t.id))
-      const activeRelations = this.document.relations.filter(
-        (r) =>
-          visibleSet.has(r.sourceTable) &&
-          visibleSet.has(r.targetTable) &&
-          !(this.diffMode === 'off' && r.diff?.kind === 'removed'),
-      )
-      return { activeTables, activeRelations }
     }
 
-    // Diff 'only' mode: changed tables + 1-hop neighbors
-    const changedIds = new Set<string>()
-    for (const t of this.document.tables) {
-      if (t.diff) changedIds.add(t.id)
-    }
-    for (const r of this.document.relations) {
-      if (r.diff) {
-        changedIds.add(r.sourceTable)
-        changedIds.add(r.targetTable)
+    let diffKeepSet: Set<string> | null = null
+    if (this.diffMode === 'only') {
+      const changedIds = new Set<string>()
+      for (const t of this.document.tables) {
+        if (t.diff) changedIds.add(t.id)
+      }
+      for (const r of this.document.relations) {
+        if (r.diff) {
+          changedIds.add(r.sourceTable)
+          changedIds.add(r.targetTable)
+        }
+      }
+      diffKeepSet = new Set<string>(changedIds)
+      for (const r of this.document.relations) {
+        if (changedIds.has(r.sourceTable)) diffKeepSet.add(r.targetTable)
+        if (changedIds.has(r.targetTable)) diffKeepSet.add(r.sourceTable)
       }
     }
 
-    const keepIds = new Set<string>(changedIds)
-    for (const r of this.document.relations) {
-      if (changedIds.has(r.sourceTable)) keepIds.add(r.targetTable)
-      if (changedIds.has(r.targetTable)) keepIds.add(r.sourceTable)
+    const activeTables: ErdTable[] = []
+    const visibleSet = new Set<string>()
+    for (const table of this.document.tables) {
+      if (this.hiddenTableIds.has(table.id)) continue
+      if (this.diffMode === 'off' && table.diff?.kind === 'removed') continue
+      if (focusSet && !focusSet.has(table.id)) continue
+      if (diffKeepSet && !diffKeepSet.has(table.id)) continue
+      activeTables.push(this.shapeTableForShowMode(table))
+      visibleSet.add(table.id)
     }
 
-    const activeTables = this.document.tables.filter(
-      (t) => !t.hidden && keepIds.has(t.id),
-    )
     const activeRelations = this.document.relations.filter(
-      (r) => keepIds.has(r.sourceTable) && keepIds.has(r.targetTable),
+      (r) =>
+        visibleSet.has(r.sourceTable) &&
+        visibleSet.has(r.targetTable) &&
+        !(this.diffMode === 'off' && r.diff?.kind === 'removed'),
     )
     return { activeTables, activeRelations }
   }
@@ -520,22 +727,21 @@ export class ErdEngine {
   }
 
   private hitTest(world: Point2D): HitTarget {
-    // 1. Group headers (topmost)
-    for (const group of this.document.groups) {
-      const gm = this.groupMetricsById.get(group.id)
-      if (gm && pointInBox(world, gm.headerBox)) {
-        return { kind: 'group-header', groupId: group.id }
+    if (this.showGroups) {
+      for (const group of this.document.groups) {
+        const gm = this.groupMetricsById.get(group.id)
+        if (gm && pointInBox(world, gm.headerBox)) {
+          return { kind: 'group-header', groupId: group.id }
+        }
       }
     }
 
-    // 2. Memos
     const memoHits = this.memoIndex.queryPoint(world)
     const topMemoId = memoHits[memoHits.length - 1]
     if (topMemoId) {
       return { kind: 'memo', memoId: topMemoId }
     }
 
-    // 3. Tables via R-tree O(log N)
     const tableHits = this.tableIndex.queryPoint(world)
     const topTableId = tableHits[tableHits.length - 1]
     if (topTableId) {
@@ -612,10 +818,11 @@ export class ErdEngine {
       if (progress >= 1) {
         this.camera = this.tween.to
         this.tween = null
+        this.emitSnapshot()
       }
     }
 
-    const lodTier = resolveLodTier(this.camera.zoom, this.lodThresholds)
+    const lodTier = this.effectiveLodTier()
     const viewWorld = getViewportWorldBounds(this.width, this.height, this.camera, 120)
 
     const visibleTableList = this.tableIndex.queryRect(viewWorld)
@@ -653,11 +860,11 @@ export class ErdEngine {
       tables: Array.from(this.tablesById.values()),
       visibleTableIds,
       visibleRelations,
-      groups: this.document.groups,
-      groupMetricsById: this.groupMetricsById,
+      groups: this.showGroups ? this.document.groups : [],
+      groupMetricsById: this.showGroups ? this.groupMetricsById : new Map(),
       tableMetricsById: this.tableMetricsById,
       tablesById: this.tablesById,
-      groupedTableIds: this.groupedTableIds,
+      groupedTableIds: this.showGroups ? this.groupedTableIds : new Set(),
       memos: this.document.memos,
       highlightedTableIds: highlights.tables,
       highlightedRelationIds: highlights.relations,
@@ -695,7 +902,6 @@ export class ErdEngine {
       this.onStats?.(this.getStats())
     }
 
-    // Keep animating only while a tween or highlight particle loop is active
     if (this.tween !== null || (highlights.relations.size > 0 && lodTier !== 'group-only')) {
       this.scheduleFrame()
     }
@@ -714,13 +920,11 @@ export class ErdEngine {
     const screen = this.getLocalScreenPoint(event)
     const world = screenToWorld(screen, this.camera)
 
-    // Middle/right button always pans
     if (event.button === 1 || event.button === 2) {
       this.drag = { kind: 'pan', lastScreen: screen }
       return
     }
 
-    // Shift + drag on empty space draws Partial marquee selection box
     const hit = this.hitTest(world)
     if (event.shiftKey && hit.kind === 'none') {
       this.drag = { kind: 'marquee', startWorld: world, currentWorld: world }
@@ -730,8 +934,7 @@ export class ErdEngine {
     }
 
     if (hit.kind === 'table') {
-      const nextActive = hit.tableId
-      this.setActiveTable(nextActive)
+      this.setActiveTable(hit.tableId)
 
       const alreadySelected =
         this.selection.kind === 'nodes' && this.selection.ids.has(hit.tableId)
@@ -747,6 +950,7 @@ export class ErdEngine {
         this.selection = { kind: 'nodes', ids: new Set([hit.tableId]) }
       }
       this.onSelectionChange?.(this.selection)
+      this.emitSnapshot()
 
       const dragIds =
         this.selection.kind === 'nodes' ? this.selection.ids : new Set([hit.tableId])
@@ -765,16 +969,17 @@ export class ErdEngine {
       this.selection = { kind: 'group', groupId: hit.groupId }
       this.onSelectionChange?.(this.selection)
       this.markAllDirty()
+      this.emitSnapshot()
       return
     }
 
-    // Empty pane drag pans camera
     this.setActiveTable(null)
     this.selection = { kind: 'none' }
     this.onSelectionChange?.(this.selection)
     this.drag = { kind: 'pan', lastScreen: screen }
     this.overlayDirty = true
     this.scheduleFrame()
+    this.emitSnapshot()
   }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
@@ -790,6 +995,7 @@ export class ErdEngine {
         this.hoveredTableId = nextHover
         this.overlayDirty = true
         this.scheduleFrame()
+        this.emitSnapshot()
       }
       return
     }
@@ -819,6 +1025,7 @@ export class ErdEngine {
       this.onSelectionChange?.(this.selection)
       this.overlayDirty = true
       this.scheduleFrame()
+      this.emitSnapshot()
       return
     }
 
@@ -854,9 +1061,11 @@ export class ErdEngine {
       this.sceneCanvas.releasePointerCapture(event.pointerId)
     }
     if (this.drag) {
+      const wasPan = this.drag.kind === 'pan'
       this.drag = null
       this.overlayDirty = true
       this.scheduleFrame()
+      if (wasPan) this.emitSnapshot()
     }
   }
 

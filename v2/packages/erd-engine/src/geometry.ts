@@ -1,3 +1,4 @@
+import { LAYOUT_METRICS } from '@crowfoot-v2/schema'
 import type {
   Box2D,
   ErdGroup,
@@ -9,20 +10,7 @@ import type {
   TableMetrics,
 } from './types.ts'
 
-export const GEOMETRY_CONSTANTS = {
-  MIN_TABLE_WIDTH: 220,
-  MAX_TABLE_WIDTH: 360,
-  HEADER_HEIGHT: 38,
-  ROW_HEIGHT: 28,
-  HORIZONTAL_PADDING: 14,
-  ICON_SLOT_WIDTH: 20,
-  NAME_TYPE_GAP: 14,
-  DIFF_BADGE_RESERVE: 26,
-  GROUP_PADDING: 28,
-  GROUP_HEADER_HEIGHT: 28,
-  GROUP_HEADER_OFFSET_Y: 8,
-  PORT_OFFSET: 1,
-} as const
+export const GEOMETRY_CONSTANTS = LAYOUT_METRICS
 
 export type TextMeasurer = (text: string, font: string) => number
 

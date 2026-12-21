@@ -1,3 +1,12 @@
+import type {
+  Cardinality,
+  ColumnFieldChange,
+  DiffKind,
+  TintColorKey,
+} from '@crowfoot-v2/schema'
+
+export type { Cardinality, ColumnFieldChange, DiffKind, TintColorKey }
+
 export type Point2D = {
   readonly x: number
   readonly y: number
@@ -8,14 +17,6 @@ export type Box2D = {
   readonly y: number
   readonly width: number
   readonly height: number
-}
-
-export type DiffKind = 'added' | 'removed' | 'modified'
-
-export type ColumnFieldChange = {
-  readonly field: 'type' | 'notNull' | 'default' | 'comment' | 'check'
-  readonly before: string | number | boolean | null
-  readonly after: string | number | boolean | null
 }
 
 export type ErdColumnDiff =
@@ -34,18 +35,6 @@ export type ErdColumn = {
   readonly diff?: ErdColumnDiff
 }
 
-export type TintColorKey =
-  | 'sky'
-  | 'teal'
-  | 'green'
-  | 'gold'
-  | 'orange'
-  | 'vermilion'
-  | 'rose'
-  | 'violet'
-  | 'indigo'
-  | 'steel'
-
 export type ErdTableDiff = {
   readonly kind: DiffKind
   readonly summary?: string
@@ -62,8 +51,6 @@ export type ErdTable = {
   readonly hidden?: boolean
   readonly diff?: ErdTableDiff
 }
-
-export type Cardinality = 'ONE_TO_ONE' | 'ONE_TO_MANY' | 'MANY_TO_ONE'
 
 export type ErdRelationDiff = {
   readonly kind: 'added' | 'removed'
@@ -98,6 +85,15 @@ export type ErdMemo = {
 }
 
 export type DiffDisplayMode = 'off' | 'overlay' | 'only'
+
+export type ShowMode = 'ALL_FIELDS' | 'KEY_ONLY' | 'TABLE_NAME'
+
+export type FocusDepth = 1 | 2 | 3
+
+export type FocusState = {
+  readonly tableId: string
+  readonly depth: FocusDepth
+} | null
 
 export type ErdDiffState = {
   readonly mode: DiffDisplayMode
@@ -178,4 +174,22 @@ export type EngineStats = {
   readonly zoom: number
   readonly hoveredTableId: string | null
   readonly activeTableId: string | null
+}
+
+export type EngineSnapshot = {
+  readonly zoom: number
+  readonly lodTier: LodTier
+  readonly activeTableId: string | null
+  readonly hoveredTableId: string | null
+  readonly selectedTableIds: readonly string[]
+  readonly selectedGroupId: string | null
+  readonly diffMode: DiffDisplayMode
+  readonly hasDiff: boolean
+  readonly diffSummary: ErdDiffState['summary']
+  readonly showMode: ShowMode
+  readonly showGroups: boolean
+  readonly focusState: FocusState
+  readonly hiddenTableIds: readonly string[]
+  readonly tableVisibility: Readonly<Record<string, boolean>>
+  readonly stats: EngineStats
 }
