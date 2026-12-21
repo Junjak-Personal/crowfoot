@@ -10,12 +10,17 @@ import {
   ChevronDownIcon,
   CloseIcon,
   DownloadIcon,
+  EditIcon,
   FitViewIcon,
   FocusIcon,
   LayersIcon,
+  MemoIcon,
+  RedoIcon,
   SearchIcon,
+  ShareIcon,
   SidebarIcon,
   SparklesIcon,
+  UndoIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from '../primitives/Icons.tsx'
@@ -198,6 +203,79 @@ const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
   )
 }
 
+const EditModeControls = ({
+  engine,
+}: {
+  readonly engine: ErdEngine | null
+}) => {
+  const editMode = useEngineSlice(engine, (s) => s.editMode, false)
+  const canUndo = useEngineSlice(engine, (s) => s.canUndo, false)
+  const canRedo = useEngineSlice(engine, (s) => s.canRedo, false)
+
+  const editTip = useTooltipTrigger(
+    editMode ? 'Exit edit mode' : 'Enter edit mode',
+  )
+  const undoTip = useTooltipTrigger('Undo (Cmd+Z)')
+  const redoTip = useTooltipTrigger('Redo (Cmd+Shift+Z)')
+  const memoTip = useTooltipTrigger('Add sticky memo')
+
+  return (
+    <div className={styles.group}>
+      <button
+        type="button"
+        className={`${styles.iconBtn} ${editMode ? styles.iconBtnActive : ''}`}
+        onClick={() => engine?.setEditMode(!editMode)}
+        data-testid="cf-toggle-edit-mode"
+        {...editTip}
+      >
+        <EditIcon size={13} />
+        {editMode ? 'Editing' : 'Edit'}
+      </button>
+
+      {editMode ? (
+        <>
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={() => {
+              if (!engine) return
+              const memo = engine.addMemo()
+              engine.setEditingMemo(memo.id)
+            }}
+            data-testid="cf-add-memo-btn"
+            {...memoTip}
+          >
+            <MemoIcon size={13} />
+            Memo
+          </button>
+
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={() => engine?.undo()}
+            disabled={!canUndo}
+            data-testid="cf-undo"
+            {...undoTip}
+          >
+            <UndoIcon size={13} />
+          </button>
+
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={() => engine?.redo()}
+            disabled={!canRedo}
+            data-testid="cf-redo"
+            {...redoTip}
+          >
+            <RedoIcon size={13} />
+          </button>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export type ToolbarProps = {
   readonly engine: ErdEngine | null
   readonly leftPaneOpen: boolean
@@ -208,6 +286,7 @@ export type ToolbarProps = {
   readonly onOpenPalette: () => void
   readonly onTidyUp: () => void
   readonly onExportPng: (scope: ExportPngScope) => void
+  readonly onCopyShareLink: () => void
 }
 
 export const Toolbar = ({
@@ -220,6 +299,7 @@ export const Toolbar = ({
   onOpenPalette,
   onTidyUp,
   onExportPng,
+  onCopyShareLink,
 }: ToolbarProps) => {
   const [exportOpen, setExportOpen] = useState(false)
   const exportWrapRef = useRef<HTMLDivElement | null>(null)
@@ -292,6 +372,10 @@ export const Toolbar = ({
 
         <span className={styles.divider} />
 
+        <EditModeControls engine={engine} />
+
+        <span className={styles.divider} />
+
         <button
           type="button"
           className={styles.iconBtn}
@@ -306,6 +390,16 @@ export const Toolbar = ({
             <SparklesIcon size={13} />
           )}
           {isTidying ? 'Laying out…' : 'Tidy Up'}
+        </button>
+
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={onCopyShareLink}
+          data-testid="cf-copy-share-link"
+        >
+          <ShareIcon size={13} />
+          Share
         </button>
 
         <div ref={exportWrapRef} className={styles.dropdownWrap}>

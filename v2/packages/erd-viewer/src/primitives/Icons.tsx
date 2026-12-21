@@ -136,3 +136,58 @@ export const LinkIcon = ({ size = 13, ...rest }: IconProps) => (
     <path d="M6.5 9.5 9.5 6.5M5.5 6.5l-1.8 1.8a2.2 2.2 0 0 0 3.1 3.1l1.8-1.8M10.5 9.5l1.8-1.8a2.2 2.2 0 0 0-3.1-3.1L7.4 6.4" />
   </IconSvg>
 )
+
+export const EditIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M11.2 2.5a1.6 1.6 0 0 1 2.3 2.3L6 12.3 2.5 13.5l1.2-3.5 7.5-7.5Z" />
+  </IconSvg>
+)
+
+export const UndoIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M4.5 6H10a3.5 3.5 0 1 1 0 7H7.5" />
+    <path d="M6.5 3.5 4 6l2.5 2.5" />
+  </IconSvg>
+)
+
+export const RedoIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M11.5 6H6a3.5 3.5 0 1 0 0 7h2.5" />
+    <path d="M9.5 3.5 12 6 9.5 8.5" />
+  </IconSvg>
+)
+
+export const ShareIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <circle cx="12" cy="3.5" r="1.75" />
+    <circle cx="4" cy="8" r="1.75" />
+    <circle cx="12" cy="12.5" r="1.75" />
+    <path d="m5.6 7.1 4.8-2.7M5.6 8.9l4.8 2.7" />
+  </IconSvg>
+)
+
+export const PlusIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M8 3v10M3 8h10" />
+  </IconSvg>
+)
+
+export const TrashIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M3 4.5h10M6 4.5V3a.75.75 0 0 1 .75-.75h2.5A.75.75 0 0 1 10 3v1.5M4.5 4.5l.5 8.5a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l.5-8.5" />
+  </IconSvg>
+)
+
+export const CopyIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+    <path d="M10.5 5.5V3.75A1.25 1.25 0 0 0 9.25 2.5h-5.5A1.25 1.25 0 0 0 2.5 3.75v5.5a1.25 1.25 0 0 0 1.25 1.25H5.5" />
+  </IconSvg>
+)
+
+export const MemoIcon = ({ size = 14, ...rest }: IconProps) => (
+  <IconSvg size={size} {...rest}>
+    <path d="M3 2.5h10a.75.75 0 0 1 .75.75V10l-3.75 3.5H3a.75.75 0 0 1-.75-.75v-9.5A.75.75 0 0 1 3 2.5Z" />
+    <path d="M10 13.5V10h3.75" />
+  </IconSvg>
+)

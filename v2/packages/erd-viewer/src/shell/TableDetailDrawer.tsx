@@ -11,7 +11,7 @@ import type {
   SchemaDiffDocument,
   TableDiff,
 } from '@crowfoot-v2/schema'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CloseIcon,
   EyeIcon,
@@ -21,6 +21,7 @@ import {
 } from '../primitives/Icons.tsx'
 import { shallowArrayEqual, useEngineSlice } from '../state/useEngineSlice.ts'
 import styles from './TableDetailDrawer.module.css'
+import { TableEditor } from './TableEditor.tsx'
 
 export type RelatedTableEntry = {
   readonly relationId: string
@@ -119,6 +120,7 @@ const columnDiffClass = (col: ErdColumn): string => {
 export type TableDetailDrawerProps = {
   readonly engine: ErdEngine | null
   readonly table: ErdTable
+  readonly allTables?: readonly ErdTable[]
   readonly schema: Schema
   readonly diff?: SchemaDiffDocument
   readonly relations: readonly ErdRelation[]
@@ -132,6 +134,7 @@ const EMPTY_IDS: readonly string[] = []
 export const TableDetailDrawer = ({
   engine,
   table,
+  allTables,
   schema,
   diff,
   relations,
@@ -139,6 +142,7 @@ export const TableDetailDrawer = ({
   onSelectTable,
   onFocusTable,
 }: TableDetailDrawerProps) => {
+  const editMode = useEngineSlice(engine, (s) => s.editMode, false)
   const focusState = useEngineSlice(engine, (s) => s.focusState, null)
   const hiddenTableIds = useEngineSlice(
     engine,
@@ -146,6 +150,11 @@ export const TableDetailDrawer = ({
     EMPTY_IDS,
     shallowArrayEqual,
   )
+  const [activeTab, setActiveTab] = useState<'inspect' | 'edit'>('inspect')
+
+  useEffect(() => {
+    if (!editMode) setActiveTab('inspect')
+  }, [editMode])
 
   const isHidden = hiddenTableIds.includes(table.id)
   const tableDiff = diff?.tables[table.id]
@@ -265,201 +274,258 @@ export const TableDetailDrawer = ({
         </div>
       </div>
 
+      {editMode && engine ? (
+        <div className={styles.tabBar} role="tablist" aria-label="Drawer mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'inspect'}
+            className={`${styles.tabBtn} ${activeTab === 'inspect' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveTab('inspect')}
+            data-testid="cf-drawer-tab-inspect"
+          >
+            Inspect
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'edit'}
+            className={`${styles.tabBtn} ${activeTab === 'edit' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveTab('edit')}
+            data-testid="cf-drawer-tab-edit"
+          >
+            Edit Schema
+          </button>
+        </div>
+      ) : null}
+
       <div className={styles.body}>
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span>Columns</span>
-            <span>{table.columns.length}</span>
-          </div>
-          <div className={styles.list} data-testid="cf-drawer-columns">
-            {table.columns.map((col) => (
-              <div
-                key={`${col.name}:${col.diff?.kind ?? 'same'}`}
-                className={`${styles.colItem} ${columnDiffClass(col)}`}
-              >
-                <div className={styles.colTop}>
-                  <div className={styles.colNameGroup}>
-                    {col.isPrimaryKey ? (
-                      <span className={`${styles.badge} ${styles.badgePk}`}>
-                        PK
-                      </span>
-                    ) : null}
-                    {col.isForeignKey ? (
-                      <span className={`${styles.badge} ${styles.badgeFk}`}>
-                        FK
-                      </span>
-                    ) : null}
-                    <span
-                      className={`${styles.colName} ${col.diff?.kind === 'removed' ? styles.colNameStrike : ''}`}
-                    >
-                      {col.name}
-                    </span>
-                  </div>
-                  <span className={styles.colType}>{col.type}</span>
-                </div>
-
-                <div className={styles.colMetaRow}>
-                  {col.notNull ? (
-                    <span className={`${styles.badge} ${styles.badgeNotNull}`}>
-                      NOT NULL
-                    </span>
-                  ) : null}
-                  {col.defaultValue !== null ? (
-                    <span className={`${styles.badge} ${styles.badgeDefault}`}>
-                      DEFAULT {String(col.defaultValue)}
-                    </span>
-                  ) : null}
-                  {col.diff?.kind === 'added' ? (
-                    <span className={`${styles.badge} ${styles.badgeAdded}`}>
-                      ADDED
-                    </span>
-                  ) : null}
-                  {col.diff?.kind === 'removed' ? (
-                    <span className={`${styles.badge} ${styles.badgeRemoved}`}>
-                      REMOVED
-                    </span>
-                  ) : null}
-                  {col.diff?.kind === 'modified' ? (
-                    <span className={`${styles.badge} ${styles.badgeModified}`}>
-                      MODIFIED
-                    </span>
-                  ) : null}
-                </div>
-
-                {col.diff?.kind === 'modified'
-                  ? col.diff.changes.map((chg) => (
-                      <div key={chg.field} className={styles.diffChangeLine}>
-                        {chg.field}: {String(chg.before)} → {String(chg.after)}
-                      </div>
-                    ))
-                  : null}
-
-                {col.comment ? (
-                  <div className={styles.colComment}>{col.comment}</div>
-                ) : null}
+        {editMode && engine && activeTab === 'edit' ? (
+          <TableEditor
+            engine={engine}
+            table={table}
+            allTables={allTables ?? [table]}
+            relations={relations}
+          />
+        ) : (
+          <>
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span>Columns</span>
+                <span>{table.columns.length}</span>
               </div>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span>Indexes</span>
-            <span>{indexes.length}</span>
-          </div>
-          {indexes.length === 0 ? (
-            <div className={styles.emptyNote}>No indexes defined</div>
-          ) : (
-            <div className={styles.list} data-testid="cf-drawer-indexes">
-              {indexes.map((idx) => (
-                <div key={idx.name} className={styles.metaCard}>
-                  <div className={styles.metaCardTop}>
-                    <span className={styles.metaName}>{idx.name}</span>
-                    {idx.unique ? (
-                      <span className={`${styles.badge} ${styles.badgePk}`}>
-                        UNIQUE
-                      </span>
-                    ) : (
-                      <span
-                        className={`${styles.badge} ${styles.badgeDefault}`}
-                      >
-                        {idx.type}
-                      </span>
-                    )}
-                  </div>
-                  <div className={styles.metaDetail}>
-                    ({idx.columns.join(', ')})
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span>Constraints</span>
-            <span>{constraints.length}</span>
-          </div>
-          {constraints.length === 0 ? (
-            <div className={styles.emptyNote}>No constraints defined</div>
-          ) : (
-            <div className={styles.list} data-testid="cf-drawer-constraints">
-              {constraints.map((c) => (
-                <div key={c.name} className={styles.metaCard}>
-                  <div className={styles.metaCardTop}>
-                    <span className={styles.metaName}>{c.name}</span>
-                    <span className={`${styles.badge} ${styles.badgeDefault}`}>
-                      {c.type}
-                    </span>
-                  </div>
-                  <div className={styles.metaDetail}>
-                    {formatConstraintDetail(c)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span>Related Tables</span>
-            <span>{related.length}</span>
-          </div>
-          {related.length === 0 ? (
-            <div className={styles.emptyNote}>No foreign key relationships</div>
-          ) : (
-            <div className={styles.list} data-testid="cf-drawer-relations">
-              {related.map((entry) => (
-                <div key={entry.relationId} className={styles.relatedItem}>
-                  <button
-                    type="button"
-                    className={styles.relatedJumpBtn}
-                    onClick={() => onSelectTable(entry.otherTableId)}
-                    data-testid={`cf-related-table-${entry.otherTableId}`}
+              <div className={styles.list} data-testid="cf-drawer-columns">
+                {table.columns.map((col) => (
+                  <div
+                    key={`${col.name}:${col.diff?.kind ?? 'same'}`}
+                    className={`${styles.colItem} ${columnDiffClass(col)}`}
                   >
-                    <span className={styles.relatedTop}>
-                      <span className={`${styles.badge} ${styles.badgeFk}`}>
-                        {entry.direction === 'outbound' ? '→' : '←'}{' '}
-                        {formatCardinality(entry.cardinality)}
-                      </span>
-                      <span className={styles.relatedName}>
-                        {entry.otherTableId}
-                      </span>
-                      {entry.diffKind === 'added' ? (
+                    <div className={styles.colTop}>
+                      <div className={styles.colNameGroup}>
+                        {col.isPrimaryKey ? (
+                          <span className={`${styles.badge} ${styles.badgePk}`}>
+                            PK
+                          </span>
+                        ) : null}
+                        {col.isForeignKey ? (
+                          <span className={`${styles.badge} ${styles.badgeFk}`}>
+                            FK
+                          </span>
+                        ) : null}
+                        <span
+                          className={`${styles.colName} ${col.diff?.kind === 'removed' ? styles.colNameStrike : ''}`}
+                        >
+                          {col.name}
+                        </span>
+                      </div>
+                      <span className={styles.colType}>{col.type}</span>
+                    </div>
+
+                    <div className={styles.colMetaRow}>
+                      {col.notNull ? (
+                        <span
+                          className={`${styles.badge} ${styles.badgeNotNull}`}
+                        >
+                          NOT NULL
+                        </span>
+                      ) : null}
+                      {col.defaultValue !== null ? (
+                        <span
+                          className={`${styles.badge} ${styles.badgeDefault}`}
+                        >
+                          DEFAULT {String(col.defaultValue)}
+                        </span>
+                      ) : null}
+                      {col.diff?.kind === 'added' ? (
                         <span
                           className={`${styles.badge} ${styles.badgeAdded}`}
                         >
-                          +
+                          ADDED
                         </span>
                       ) : null}
-                      {entry.diffKind === 'removed' ? (
+                      {col.diff?.kind === 'removed' ? (
                         <span
                           className={`${styles.badge} ${styles.badgeRemoved}`}
                         >
-                          -
+                          REMOVED
                         </span>
                       ) : null}
-                    </span>
-                    <span className={styles.relatedMapping}>
-                      {entry.sourceTable}.{entry.sourceColumn} →{' '}
-                      {entry.targetTable}.{entry.targetColumn}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.relatedFocusBtn}
-                    onClick={() => onFocusTable(entry.otherTableId, 1)}
-                    aria-label={`Focus 1-hop on ${entry.otherTableId}`}
-                  >
-                    <FocusIcon size={12} />
-                  </button>
+                      {col.diff?.kind === 'modified' ? (
+                        <span
+                          className={`${styles.badge} ${styles.badgeModified}`}
+                        >
+                          MODIFIED
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {col.diff?.kind === 'modified'
+                      ? col.diff.changes.map((chg) => (
+                          <div
+                            key={chg.field}
+                            className={styles.diffChangeLine}
+                          >
+                            {chg.field}: {String(chg.before)} →{' '}
+                            {String(chg.after)}
+                          </div>
+                        ))
+                      : null}
+
+                    {col.comment ? (
+                      <div className={styles.colComment}>{col.comment}</div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span>Indexes</span>
+                <span>{indexes.length}</span>
+              </div>
+              {indexes.length === 0 ? (
+                <div className={styles.emptyNote}>No indexes defined</div>
+              ) : (
+                <div className={styles.list} data-testid="cf-drawer-indexes">
+                  {indexes.map((idx) => (
+                    <div key={idx.name} className={styles.metaCard}>
+                      <div className={styles.metaCardTop}>
+                        <span className={styles.metaName}>{idx.name}</span>
+                        {idx.unique ? (
+                          <span className={`${styles.badge} ${styles.badgePk}`}>
+                            UNIQUE
+                          </span>
+                        ) : (
+                          <span
+                            className={`${styles.badge} ${styles.badgeDefault}`}
+                          >
+                            {idx.type}
+                          </span>
+                        )}
+                      </div>
+                      <div className={styles.metaDetail}>
+                        ({idx.columns.join(', ')})
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
+              )}
+            </section>
+
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span>Constraints</span>
+                <span>{constraints.length}</span>
+              </div>
+              {constraints.length === 0 ? (
+                <div className={styles.emptyNote}>No constraints defined</div>
+              ) : (
+                <div
+                  className={styles.list}
+                  data-testid="cf-drawer-constraints"
+                >
+                  {constraints.map((c) => (
+                    <div key={c.name} className={styles.metaCard}>
+                      <div className={styles.metaCardTop}>
+                        <span className={styles.metaName}>{c.name}</span>
+                        <span
+                          className={`${styles.badge} ${styles.badgeDefault}`}
+                        >
+                          {c.type}
+                        </span>
+                      </div>
+                      <div className={styles.metaDetail}>
+                        {formatConstraintDetail(c)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span>Related Tables</span>
+                <span>{related.length}</span>
+              </div>
+              {related.length === 0 ? (
+                <div className={styles.emptyNote}>
+                  No foreign key relationships
+                </div>
+              ) : (
+                <div className={styles.list} data-testid="cf-drawer-relations">
+                  {related.map((entry) => (
+                    <div key={entry.relationId} className={styles.relatedItem}>
+                      <button
+                        type="button"
+                        className={styles.relatedJumpBtn}
+                        onClick={() => onSelectTable(entry.otherTableId)}
+                        data-testid={`cf-related-table-${entry.otherTableId}`}
+                      >
+                        <span className={styles.relatedTop}>
+                          <span className={`${styles.badge} ${styles.badgeFk}`}>
+                            {entry.direction === 'outbound' ? '→' : '←'}{' '}
+                            {formatCardinality(entry.cardinality)}
+                          </span>
+                          <span className={styles.relatedName}>
+                            {entry.otherTableId}
+                          </span>
+                          {entry.diffKind === 'added' ? (
+                            <span
+                              className={`${styles.badge} ${styles.badgeAdded}`}
+                            >
+                              +
+                            </span>
+                          ) : null}
+                          {entry.diffKind === 'removed' ? (
+                            <span
+                              className={`${styles.badge} ${styles.badgeRemoved}`}
+                            >
+                              -
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className={styles.relatedMapping}>
+                          {entry.sourceTable}.{entry.sourceColumn} →{' '}
+                          {entry.targetTable}.{entry.targetColumn}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.relatedFocusBtn}
+                        onClick={() => onFocusTable(entry.otherTableId, 1)}
+                        aria-label={`Focus 1-hop on ${entry.otherTableId}`}
+                      >
+                        <FocusIcon size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
     </aside>
   )
