@@ -7,7 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@crowfoot-v2/schema": "workspace:*"
+    "@crowfoot-v2/schema": "workspace:*",
+    "elkjs": "0.10.0"
   },
   "scripts": {
     "dev": "vite --port 5179",
