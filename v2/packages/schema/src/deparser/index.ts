@@ -1,25 +1,13 @@
-import type { DeparseResult, DeparseTarget, SchemaDeparser } from './types.ts'
 import type { Schema } from '../ir/types.ts'
+import { deparseMySQL } from './mysql.ts'
+import { deparsePostgreSQL } from './postgresql.ts'
+import type { DeparseResult, DeparseTarget } from './types.ts'
+import { deparseYaml } from './yaml.ts'
 
+export * from './mysql.ts'
+export * from './postgresql.ts'
 export * from './types.ts'
-
-/** Clean-room PostgreSQL DDL deparser entry point (implemented in Milestone 1). */
-export const deparsePostgreSQL: SchemaDeparser = (): DeparseResult => ({
-  ok: false,
-  error: 'PostgreSQL deparser is scheduled for Milestone 1 implementation.',
-})
-
-/** Clean-room MySQL DDL deparser entry point (implemented in Milestone 1). */
-export const deparseMySQL: SchemaDeparser = (): DeparseResult => ({
-  ok: false,
-  error: 'MySQL deparser is scheduled for Milestone 1 implementation.',
-})
-
-/** Clean-room YAML deparser entry point (implemented in Milestone 1). */
-export const deparseYaml: SchemaDeparser = (): DeparseResult => ({
-  ok: false,
-  error: 'YAML deparser is scheduled for Milestone 1 implementation.',
-})
+export * from './yaml.ts'
 
 export const deparseSchema = (
   schema: Schema,
