@@ -24,7 +24,7 @@ body:
       label: Where did it happen?
       multiple: false
       options:
-        - The CLI (erd build / erd from-link / init)
+        - The CLI (erd build / erd plan / erd arrange / erd from-link / init)
         - The generated viewer (in a browser)
         - Both
     validations:
@@ -33,7 +33,7 @@ body:
   - type: input
     attributes:
       label: Schema format
-      description: The `--format` you used — postgres, schemarb, prisma, drizzle, tbls or liam.
+      description: The `--format` you used — postgres, tbls, or json.
     validations:
       required: false
 

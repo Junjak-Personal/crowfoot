@@ -1,0 +1,37 @@
+{
+  "name": "@crowfoot/erd-viewer",
+  "license": "Apache-2.0",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@crowfoot/erd-engine": "workspace:*",
+    "@crowfoot/schema": "workspace:*",
+    "@tanstack/react-virtual": "3.15.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.0",
+    "@types/node": "22.18.11",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@vitejs/plugin-react": "4.6.0",
+    "happy-dom": "20.0.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "vitest": "3.2.4"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --port 5180",
+    "preview": "vite preview --port 5180",
+    "smoke:browser": "node scripts/smoke-browser.mjs",
+    "smoke:edit": "node scripts/smoke-edit-browser.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

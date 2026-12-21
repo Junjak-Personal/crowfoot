@@ -5,11 +5,6 @@
 This policy covers **crowfoot** — the [`crowfoot`](https://www.npmjs.com/package/crowfoot)
 npm package and this repository.
 
-crowfoot is a fork of [Liam ERD](https://github.com/liam-hq/liam) and shares much of
-its code. A vulnerability you find here may also exist upstream, but **reports about
-upstream belong upstream** — please do not send crowfoot reports to ROUTE06, or the
-other way round.
-
 ## Supported Versions
 
 Only the latest published version receives security fixes. Older versions are not

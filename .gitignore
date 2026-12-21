@@ -1,13 +1,11 @@
 node_modules
 .turbo
 /.env
-.vercel
 .env*.local
-prism.wasm
-pglite.data
-pglite.wasm
 .cursor/mcp.json
 dist/
+dist-demo/
+*.tgz
 benchmark-workspace/
 coverage/
 .serena/

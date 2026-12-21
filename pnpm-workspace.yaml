@@ -1,4 +1,2 @@
 packages:
-  - "frontend/packages/*"
-  - "frontend/internal-packages/*"
-minimumReleaseAge: 2880 # 2 days
+  - "packages/*"

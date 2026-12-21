@@ -1,6 +1,0 @@
-{
-  "extends": "@crowfoot/configs/tsconfig/base.json",
-  "compilerOptions": {},
-  "include": ["src/**/*"],
-  "exclude": ["node_modules"]
-}

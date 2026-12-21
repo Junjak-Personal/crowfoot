@@ -1,8 +1,0 @@
-{
-  "extends": "@crowfoot/configs/tsconfig/base.json",
-  "compilerOptions": {
-    "baseUrl": ".",
-    "types": ["@testing-library/jest-dom"]
-  },
-  "include": ["src/**/*"]
-}

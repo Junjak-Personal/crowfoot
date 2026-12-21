@@ -1,0 +1,66 @@
+{
+  "name": "crowfoot",
+  "description": "High-performance standalone Canvas2D ER diagram builder with first-class schema Diff, live edit mode, and persisted sidecar layouts.",
+  "keywords": [
+    "data-visualization",
+    "entity-relationship-diagram",
+    "er-diagram",
+    "erd",
+    "postgresql",
+    "schema-diff"
+  ],
+  "homepage": "https://github.com/Junjak-Personal/crowfoot",
+  "bugs": "https://github.com/Junjak-Personal/crowfoot/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Junjak-Personal/crowfoot.git"
+  },
+  "license": "Apache-2.0",
+  "private": false,
+  "version": "2.0.0",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "crowfoot": "dist/bin.js"
+  },
+  "dependencies": {
+    "commander": "13.1.0",
+    "elkjs": "0.10.0",
+    "pg-query-emscripten": "5.1.0"
+  },
+  "devDependencies": {
+    "@crowfoot/erd-engine": "workspace:*",
+    "@crowfoot/erd-viewer": "workspace:*",
+    "@crowfoot/schema": "workspace:*",
+    "@types/node": "22.18.11",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@vitejs/plugin-react": "4.6.0",
+    "esbuild": "0.25.12",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "vitest": "3.2.4"
+  },
+  "scripts": {
+    "build": "pnpm run build:site && pnpm run build:bin",
+    "build:bin": "node scripts/build-cli.mjs",
+    "build:site": "vite build",
+    "e2e:site": "node scripts/e2e-static-site.mjs",
+    "postpack": "node scripts/pack-stage.mjs clean",
+    "prepack": "node scripts/pack-stage.mjs stage",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "files": [
+    "dist/**/*",
+    "LICENSE",
+    "README.md"
+  ]
+}

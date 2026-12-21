@@ -1,0 +1,28 @@
+{
+  "name": "@crowfoot/erd-engine",
+  "license": "Apache-2.0",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@crowfoot/schema": "workspace:*",
+    "elkjs": "0.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.11",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "vitest": "3.2.4"
+  },
+  "scripts": {
+    "bench:browser": "node benchmarks/run-browser-bench.mjs",
+    "bench:node": "node --experimental-strip-types benchmarks/run-node-bench.ts",
+    "build": "vite build",
+    "dev": "vite --port 5179",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}
