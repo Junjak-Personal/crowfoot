@@ -1,4 +1,10 @@
 import {
+  type GroupsDocument,
+  LAYOUT_METRICS,
+  type LayoutDocument,
+  type MemosDocument,
+} from '@crowfoot-v2/schema'
+import {
   computeFocusTableIds,
   type LoadSchemaInput,
   loadErdFromSchema,
@@ -16,6 +22,7 @@ import {
 } from './camera.ts'
 import { type ExportPngOptions, exportSceneToPng } from './exporter.ts'
 import {
+  boxesIntersect,
   computeGroupMetrics,
   computeRelationBounds,
   computeTableMetrics,
@@ -25,28 +32,53 @@ import {
   type TextMeasurer,
   unionBoxes,
 } from './geometry.ts'
+import {
+  addRelationInDoc,
+  applyMemoResize,
+  applySchemaEditsToDoc,
+  attachCrowfootConsoleHelpers,
+  CommandHistory,
+  cursorForResizeHandle,
+  deleteColumnInDoc,
+  deleteRelationInDoc,
+  type EditableColumnInput,
+  type EditableRelationInput,
+  hitTestMemoHandle,
+  type SchemaEditsState,
+  updateTableCommentInDoc,
+  upsertColumnInDoc,
+} from './interaction/index.ts'
+import { settleOverlaps } from './layout/settleOverlaps.ts'
 import { Canvas2DRenderer, type RenderSceneInput } from './renderer.ts'
 import { SpatialIndex } from './spatial.ts'
 import { DEFAULT_THEME, type ErdTheme } from './theme.ts'
 import type {
   Box2D,
+  ConnectingState,
+  ConnectionCompleteEvent,
+  ContextMenuEvent,
   DiffDisplayMode,
   EngineSnapshot,
   EngineStats,
   ErdCamera,
   ErdDocument,
+  ErdGroup,
+  ErdMemo,
   ErdRelation,
   ErdTable,
   FocusDepth,
   FocusState,
   GroupMetrics,
+  GroupPreviewState,
   HitTarget,
   LodThresholds,
   LodTier,
   Point2D,
+  ResizeHandle,
   SelectionState,
   ShowMode,
   TableMetrics,
+  TintColorKey,
 } from './types.ts'
 
 export type ErdEngineOptions = {
@@ -55,6 +87,16 @@ export type ErdEngineOptions = {
   readonly onStats?: (stats: EngineStats) => void
   readonly onSelectionChange?: (selection: SelectionState) => void
   readonly onActiveTableChange?: (tableId: string | null) => void
+  readonly onContextMenu?: (event: ContextMenuEvent) => void
+  readonly onConnectionComplete?: (event: ConnectionCompleteEvent) => void
+  readonly attachConsoleHelpers?: boolean
+}
+
+type EditableSlice = {
+  readonly tables: readonly ErdTable[]
+  readonly relations: readonly ErdRelation[]
+  readonly groups: readonly ErdGroup[]
+  readonly memos: readonly ErdMemo[]
 }
 
 type CameraTween = {
@@ -66,14 +108,60 @@ type CameraTween = {
 
 type DragInteraction =
   | { readonly kind: 'pan'; readonly lastScreen: Point2D }
-  | { readonly kind: 'marquee'; readonly startWorld: Point2D; currentWorld: Point2D }
   | {
-      readonly kind: 'tables'
+      readonly kind: 'marquee'
+      readonly startWorld: Point2D
+      currentWorld: Point2D
+    }
+  | {
+      readonly kind: 'nodes'
       readonly originWorld: Point2D
-      readonly starts: ReadonlyMap<string, Point2D>
+      readonly tableStarts: ReadonlyMap<string, Point2D>
+      readonly memoStarts: ReadonlyMap<string, Point2D>
+      readonly beforeSlice: EditableSlice
+      hasMoved: boolean
+    }
+  | {
+      readonly kind: 'group'
+      readonly groupId: string
+      readonly originWorld: Point2D
+      readonly tableStarts: ReadonlyMap<string, Point2D>
+      readonly beforeSlice: EditableSlice
+      hasMoved: boolean
+    }
+  | {
+      readonly kind: 'memo-resize'
+      readonly memoId: string
+      readonly handle: ResizeHandle
+      readonly originWorld: Point2D
+      readonly startBox: Box2D
+      readonly beforeSlice: EditableSlice
+      hasMoved: boolean
     }
 
 const ZOOM_STEP_FACTOR = 1.25
+
+const EMPTY_DOC: ErdDocument = {
+  tables: [],
+  relations: [],
+  groups: [],
+  memos: [],
+  diff: {
+    mode: 'off',
+    hasDiff: false,
+    summary: {
+      tablesAdded: 0,
+      tablesRemoved: 0,
+      tablesModified: 0,
+      columnsChanged: 0,
+      relationsAdded: 0,
+      relationsRemoved: 0,
+    },
+  },
+}
+
+const generateEntityId = (prefix: string): string =>
+  `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 
 export class ErdEngine {
   private readonly container: HTMLElement
@@ -87,39 +175,33 @@ export class ErdEngine {
   private readonly onStats?: (stats: EngineStats) => void
   private readonly onSelectionChange?: (selection: SelectionState) => void
   private readonly onActiveTableChange?: (tableId: string | null) => void
+  private onContextMenu?: (event: ContextMenuEvent) => void
+  private onConnectionComplete?: (event: ConnectionCompleteEvent) => void
+  private readonly detachConsoleHelpers: (() => void) | null = null
 
   private readonly listeners = new Set<() => void>()
+  private readonly cameraListeners = new Set<(camera: ErdCamera) => void>()
+  private readonly history = new CommandHistory<EditableSlice>(100)
   private snapshot: EngineSnapshot
 
   private width = 1
   private height = 1
   private dpr = 1
 
-  private document: ErdDocument = {
-    tables: [],
-    relations: [],
-    groups: [],
-    memos: [],
-    diff: {
-      mode: 'off',
-      hasDiff: false,
-      summary: {
-        tablesAdded: 0,
-        tablesRemoved: 0,
-        tablesModified: 0,
-        columnsChanged: 0,
-        relationsAdded: 0,
-        relationsRemoved: 0,
-      },
-    },
-  }
+  private baseDocument: ErdDocument = EMPTY_DOC
+  private document: ErdDocument = EMPTY_DOC
+  private documentVersion = 0
 
   private tablesById = new Map<string, ErdTable>()
   private tableMetricsById = new Map<string, TableMetrics>()
   private groupMetricsById = new Map<string, GroupMetrics>()
   private groupedTableIds = new Set<string>()
-  private adjacencyByTable = new Map<string, { tables: Set<string>; relations: Set<string> }>()
+  private adjacencyByTable = new Map<
+    string,
+    { tables: Set<string>; relations: Set<string> }
+  >()
   private relationsById = new Map<string, ErdRelation>()
+  private memosById = new Map<string, ErdMemo>()
 
   private readonly tableIndex = new SpatialIndex<string>()
   private readonly relationIndex = new SpatialIndex<string>()
@@ -127,6 +209,7 @@ export class ErdEngine {
 
   private camera: ErdCamera = { x: 0, y: 0, zoom: 1 }
   private tween: CameraTween | null = null
+  private editMode = false
   private diffMode: DiffDisplayMode = 'overlay'
   private showMode: ShowMode = 'ALL_FIELDS'
   private showGroups = true
@@ -135,6 +218,9 @@ export class ErdEngine {
   private hoveredTableId: string | null = null
   private activeTableId: string | null = null
   private selection: SelectionState = { kind: 'none' }
+  private editingMemoId: string | null = null
+  private groupPreview: GroupPreviewState = null
+  private connecting: ConnectingState = null
   private drag: DragInteraction | null = null
   private preferVectorTables = false
   private zoomSettleTimer: ReturnType<typeof setTimeout> | null = null
@@ -166,6 +252,8 @@ export class ErdEngine {
     this.onStats = options.onStats
     this.onSelectionChange = options.onSelectionChange
     this.onActiveTableChange = options.onActiveTableChange
+    this.onContextMenu = options.onContextMenu
+    this.onConnectionComplete = options.onConnectionComplete
     this.snapshot = this.buildSnapshot()
 
     this.container.style.position = this.container.style.position || 'relative'
@@ -192,6 +280,13 @@ export class ErdEngine {
     })
     this.resizeObserver.observe(this.container)
 
+    if (
+      options.attachConsoleHelpers !== false &&
+      typeof window !== 'undefined'
+    ) {
+      this.detachConsoleHelpers = attachCrowfootConsoleHelpers(this)
+    }
+
     this.bindEvents()
   }
 
@@ -203,12 +298,106 @@ export class ErdEngine {
     }
   }
 
+  /** Direct 60fps camera subscription for DOM overlays (zero React shell re-renders). */
+  readonly subscribeCamera = (
+    listener: (camera: ErdCamera) => void,
+  ): (() => void) => {
+    this.cameraListeners.add(listener)
+    return () => {
+      this.cameraListeners.delete(listener)
+    }
+  }
+
   /** Returns an immutable snapshot reference for `useSyncExternalStore`. */
   readonly getSnapshot = (): EngineSnapshot => this.snapshot
 
+  setContextMenuHandler(
+    handler: ((event: ContextMenuEvent) => void) | undefined,
+  ): void {
+    this.onContextMenu = handler
+  }
+
+  setConnectionCompleteHandler(
+    handler: ((event: ConnectionCompleteEvent) => void) | undefined,
+  ): void {
+    this.onConnectionComplete = handler
+  }
+
+  private notifyCameraListeners(): void {
+    if (this.cameraListeners.size === 0) return
+    for (const listener of this.cameraListeners) {
+      listener(this.camera)
+    }
+  }
+
+  private captureEditableSlice(): EditableSlice {
+    return {
+      tables: this.document.tables,
+      relations: this.document.relations,
+      groups: this.document.groups,
+      memos: this.document.memos,
+    }
+  }
+
+  private restoreEditableSlice(slice: EditableSlice): void {
+    this.document = {
+      ...this.document,
+      tables: slice.tables,
+      relations: slice.relations,
+      groups: slice.groups,
+      memos: slice.memos,
+    }
+    if (
+      this.editingMemoId &&
+      !slice.memos.some((m) => m.id === this.editingMemoId)
+    ) {
+      this.editingMemoId = null
+    }
+    if (this.selection.kind === 'group') {
+      const selectedGroupId = this.selection.groupId
+      if (!slice.groups.some((g) => g.id === selectedGroupId)) {
+        this.selection = { kind: 'none' }
+      }
+    }
+    this.renderer.invalidateTableCache()
+    this.renderer.invalidateEdgeCache()
+    this.rebuildIndexes()
+    this.documentVersion += 1
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  private commitDocumentMutation(
+    nextDoc: ErdDocument,
+    options: {
+      readonly recordHistory?: boolean
+      readonly invalidateTables?: boolean
+    } = {},
+  ): void {
+    if (nextDoc === this.document) return
+    if (options.recordHistory !== false) {
+      this.history.push(this.captureEditableSlice())
+    }
+    this.document = nextDoc
+    if (options.invalidateTables) {
+      this.renderer.invalidateTableCache()
+    }
+    this.renderer.invalidateEdgeCache()
+    this.rebuildIndexes()
+    this.documentVersion += 1
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
   private buildSnapshot(): EngineSnapshot {
-    const selectedTableIds =
-      this.selection.kind === 'nodes' ? Array.from(this.selection.ids) : []
+    const selectedTableIds: string[] = []
+    const selectedMemoIds: string[] = []
+    if (this.selection.kind === 'nodes') {
+      for (const id of this.selection.ids) {
+        if (this.memosById.has(id)) selectedMemoIds.push(id)
+        else selectedTableIds.push(id)
+      }
+    }
     const selectedGroupId =
       this.selection.kind === 'group' ? this.selection.groupId : null
 
@@ -220,10 +409,22 @@ export class ErdEngine {
     return {
       zoom: this.camera.zoom,
       lodTier: this.effectiveLodTier(),
+      editMode: this.editMode,
       activeTableId: this.activeTableId,
       hoveredTableId: this.hoveredTableId,
       selectedTableIds,
+      selectedMemoIds,
       selectedGroupId,
+      editingMemoId: this.editingMemoId,
+      connectingFrom: this.connecting
+        ? {
+            sourceTableId: this.connecting.sourceTableId,
+            sourceColumnName: this.connecting.sourceColumnName,
+          }
+        : null,
+      canUndo: this.history.canUndo(),
+      canRedo: this.history.canRedo(),
+      documentVersion: this.documentVersion,
       diffMode: this.diffMode,
       hasDiff: this.document.diff.hasDiff,
       diffSummary: this.document.diff.summary,
@@ -276,8 +477,15 @@ export class ErdEngine {
     return this.document
   }
 
+  getBaseDocument(): ErdDocument {
+    return this.baseDocument
+  }
+
   setDocument(doc: ErdDocument): void {
+    this.baseDocument = doc
     this.document = doc
+    this.documentVersion += 1
+    this.history.clear()
     this.diffMode = doc.diff.mode
     this.focusState = null
     this.hiddenTableIds.clear()
@@ -286,6 +494,9 @@ export class ErdEngine {
     }
     this.hoveredTableId = null
     this.activeTableId = null
+    this.editingMemoId = null
+    this.groupPreview = null
+    this.connecting = null
     this.selection = { kind: 'none' }
     this.renderer.invalidateTableCache()
     this.renderer.invalidateEdgeCache()
@@ -295,13 +506,79 @@ export class ErdEngine {
     this.emitSnapshot()
   }
 
+  // ── Edit Mode & Selection ──────────────────────────────────────────────
+
+  setEditMode(enabled: boolean): void {
+    if (this.editMode === enabled) return
+    this.editMode = enabled
+    if (!enabled) {
+      this.editingMemoId = null
+      this.groupPreview = null
+      this.connecting = null
+    }
+    this.overlayDirty = true
+    this.scheduleFrame()
+    this.emitSnapshot()
+  }
+
+  isEditMode(): boolean {
+    return this.editMode
+  }
+
+  getSelection(): SelectionState {
+    return this.selection
+  }
+
+  setSelection(selection: SelectionState): void {
+    this.selection = selection
+    this.onSelectionChange?.(selection)
+    this.overlayDirty = true
+    this.scheduleFrame()
+    this.emitSnapshot()
+  }
+
+  clearSelection(): void {
+    if (this.selection.kind === 'none') return
+    this.setSelection({ kind: 'none' })
+  }
+
+  // ── Undo / Redo (In-Memory Command History, max 100 steps) ─────────────
+
+  canUndo(): boolean {
+    return this.history.canUndo()
+  }
+
+  canRedo(): boolean {
+    return this.history.canRedo()
+  }
+
+  undo(): boolean {
+    const previous = this.history.undo(this.captureEditableSlice())
+    if (!previous) return false
+    this.restoreEditableSlice(previous)
+    return true
+  }
+
+  redo(): boolean {
+    const next = this.history.redo(this.captureEditableSlice())
+    if (!next) return false
+    this.restoreEditableSlice(next)
+    return true
+  }
+
+  // ── Positions, Colors, Groups ──────────────────────────────────────────
+
   /**
    * Updates table coordinates in-place (e.g. after ELK Worker Tidy Up) while
    * preserving active table, diff mode, show mode, focus state, and visibility.
    */
   applyTablePositions(
     positions: Readonly<Record<string, Point2D>>,
-    options: { readonly fit?: boolean; readonly durationMs?: number } = {},
+    options: {
+      readonly fit?: boolean
+      readonly durationMs?: number
+      readonly recordHistory?: boolean
+    } = {},
   ): void {
     let changed = false
     const nextTables = this.document.tables.map((table) => {
@@ -314,7 +591,11 @@ export class ErdEngine {
 
     if (!changed) return
 
+    if (options.recordHistory) {
+      this.history.push(this.captureEditableSlice())
+    }
     this.document = { ...this.document, tables: nextTables }
+    this.documentVersion += 1
     this.renderer.invalidateEdgeCache()
     this.rebuildIndexes()
     if (options.fit !== false) {
@@ -324,6 +605,534 @@ export class ErdEngine {
     }
     this.emitSnapshot()
   }
+
+  setTablesColor(
+    tableIds: readonly string[],
+    color: TintColorKey | undefined,
+  ): void {
+    const idSet = new Set(tableIds)
+    if (idSet.size === 0) return
+
+    let changed = false
+    const nextTables = this.document.tables.map((table) => {
+      if (!idSet.has(table.id) || table.color === color) return table
+      changed = true
+      return { ...table, color }
+    })
+    if (!changed) return
+
+    this.commitDocumentMutation(
+      { ...this.document, tables: nextTables },
+      { invalidateTables: true },
+    )
+  }
+
+  setGroupPreview(preview: GroupPreviewState): void {
+    this.groupPreview = preview
+    this.overlayDirty = true
+    this.scheduleFrame()
+  }
+
+  createGroup(
+    name: string,
+    tableIds: readonly string[],
+    color: TintColorKey = 'sky',
+  ): ErdGroup | null {
+    const validIds = Array.from(
+      new Set(
+        tableIds.filter((id) => this.document.tables.some((t) => t.id === id)),
+      ),
+    )
+    if (validIds.length === 0) return null
+
+    const claimed = new Set(validIds)
+    const prunedGroups = this.document.groups
+      .map((g) => ({
+        ...g,
+        tableNames: g.tableNames.filter((t) => !claimed.has(t)),
+      }))
+      .filter((g) => g.tableNames.length > 0)
+
+    const created: ErdGroup = {
+      id: generateEntityId('grp'),
+      name: name.trim() || 'New Group',
+      tableNames: validIds,
+      color,
+    }
+
+    this.groupPreview = null
+    this.commitDocumentMutation({
+      ...this.document,
+      groups: [...prunedGroups, created],
+    })
+    this.setSelection({ kind: 'group', groupId: created.id })
+    return created
+  }
+
+  updateGroup(
+    groupId: string,
+    patch: Partial<Pick<ErdGroup, 'name' | 'color'>>,
+  ): void {
+    let changed = false
+    const nextGroups = this.document.groups.map((g) => {
+      if (g.id !== groupId) return g
+      const nextName =
+        patch.name !== undefined ? patch.name.trim() || g.name : g.name
+      const nextColor = 'color' in patch ? patch.color : g.color
+      if (nextName === g.name && nextColor === g.color) return g
+      changed = true
+      return { ...g, name: nextName, color: nextColor }
+    })
+    if (!changed) return
+    this.commitDocumentMutation({ ...this.document, groups: nextGroups })
+  }
+
+  addTablesToGroup(groupId: string, tableIds: readonly string[]): void {
+    const target = this.document.groups.find((g) => g.id === groupId)
+    if (!target || tableIds.length === 0) return
+
+    const adding = new Set(
+      tableIds.filter((id) => this.document.tables.some((t) => t.id === id)),
+    )
+    if (adding.size === 0) return
+
+    const nextGroups = this.document.groups
+      .map((g) => {
+        if (g.id === groupId) {
+          const merged = Array.from(new Set([...g.tableNames, ...adding]))
+          return { ...g, tableNames: merged }
+        }
+        return {
+          ...g,
+          tableNames: g.tableNames.filter((t) => !adding.has(t)),
+        }
+      })
+      .filter((g) => g.tableNames.length > 0)
+
+    this.groupPreview = null
+    this.commitDocumentMutation({ ...this.document, groups: nextGroups })
+  }
+
+  removeTablesFromGroup(tableIds: readonly string[], groupId?: string): void {
+    const removing = new Set(tableIds)
+    if (removing.size === 0) return
+
+    let changed = false
+    const nextGroups = this.document.groups
+      .map((g) => {
+        if (groupId && g.id !== groupId) return g
+        const filtered = g.tableNames.filter((t) => !removing.has(t))
+        if (filtered.length !== g.tableNames.length) changed = true
+        return { ...g, tableNames: filtered }
+      })
+      .filter((g) => g.tableNames.length > 0)
+
+    if (!changed) return
+    this.commitDocumentMutation({ ...this.document, groups: nextGroups })
+  }
+
+  deleteGroup(groupId: string): void {
+    const nextGroups = this.document.groups.filter((g) => g.id !== groupId)
+    if (nextGroups.length === this.document.groups.length) return
+    if (this.selection.kind === 'group' && this.selection.groupId === groupId) {
+      this.selection = { kind: 'none' }
+      this.onSelectionChange?.(this.selection)
+    }
+    this.commitDocumentMutation({ ...this.document, groups: nextGroups })
+  }
+
+  selectGroupMembers(groupId: string): void {
+    const group = this.document.groups.find((g) => g.id === groupId)
+    if (!group) return
+    const visibleMembers = group.tableNames.filter((id) =>
+      this.tablesById.has(id),
+    )
+    if (visibleMembers.length === 0) return
+    this.setSelection({ kind: 'nodes', ids: new Set(visibleMembers) })
+  }
+
+  // ── Memo CRUD & Inline Editing ─────────────────────────────────────────
+
+  addMemo(
+    input: Partial<
+      Pick<
+        ErdMemo,
+        'x' | 'y' | 'width' | 'height' | 'text' | 'color' | 'fontSize'
+      >
+    > = {},
+  ): ErdMemo {
+    const centerWorld = screenToWorld(
+      { x: this.width * 0.5, y: this.height * 0.5 },
+      this.camera,
+    )
+    const width = Math.max(LAYOUT_METRICS.MIN_MEMO_WIDTH, input.width ?? 240)
+    const height = Math.max(LAYOUT_METRICS.MIN_MEMO_HEIGHT, input.height ?? 140)
+    const memo: ErdMemo = {
+      id: generateEntityId('memo'),
+      text: input.text ?? 'New memo',
+      x: Math.round(input.x ?? centerWorld.x - width * 0.5),
+      y: Math.round(input.y ?? centerWorld.y - height * 0.5),
+      width,
+      height,
+      fontSize: input.fontSize ?? LAYOUT_METRICS.DEFAULT_MEMO_FONT_SIZE,
+      color: input.color ?? 'gold',
+    }
+
+    this.commitDocumentMutation({
+      ...this.document,
+      memos: [...this.document.memos, memo],
+    })
+    this.setSelection({ kind: 'nodes', ids: new Set([memo.id]) })
+    return memo
+  }
+
+  updateMemo(
+    memoId: string,
+    patch: Partial<
+      Pick<
+        ErdMemo,
+        'text' | 'x' | 'y' | 'width' | 'height' | 'color' | 'fontSize'
+      >
+    >,
+    options: { readonly recordHistory?: boolean } = {},
+  ): void {
+    let changed = false
+    const nextMemos = this.document.memos.map((m) => {
+      if (m.id !== memoId) return m
+      const next: ErdMemo = {
+        ...m,
+        ...patch,
+        width:
+          patch.width !== undefined
+            ? Math.max(LAYOUT_METRICS.MIN_MEMO_WIDTH, Math.round(patch.width))
+            : m.width,
+        height:
+          patch.height !== undefined
+            ? Math.max(LAYOUT_METRICS.MIN_MEMO_HEIGHT, Math.round(patch.height))
+            : m.height,
+      }
+      if (
+        next.text === m.text &&
+        next.x === m.x &&
+        next.y === m.y &&
+        next.width === m.width &&
+        next.height === m.height &&
+        next.color === m.color &&
+        next.fontSize === m.fontSize
+      ) {
+        return m
+      }
+      changed = true
+      return next
+    })
+    if (!changed) return
+
+    this.commitDocumentMutation(
+      { ...this.document, memos: nextMemos },
+      { recordHistory: options.recordHistory },
+    )
+  }
+
+  setMemosColor(
+    memoIds: readonly string[],
+    color: TintColorKey | undefined,
+  ): void {
+    const idSet = new Set(memoIds)
+    if (idSet.size === 0) return
+
+    let changed = false
+    const nextMemos = this.document.memos.map((m) => {
+      if (!idSet.has(m.id) || m.color === color) return m
+      changed = true
+      return { ...m, color }
+    })
+    if (!changed) return
+    this.commitDocumentMutation({ ...this.document, memos: nextMemos })
+  }
+
+  deleteMemos(memoIds: readonly string[]): void {
+    const idSet = new Set(memoIds)
+    if (idSet.size === 0) return
+    const nextMemos = this.document.memos.filter((m) => !idSet.has(m.id))
+    if (nextMemos.length === this.document.memos.length) return
+
+    if (this.editingMemoId && idSet.has(this.editingMemoId)) {
+      this.editingMemoId = null
+    }
+    if (this.selection.kind === 'nodes') {
+      const remaining = new Set(
+        Array.from(this.selection.ids).filter((id) => !idSet.has(id)),
+      )
+      this.selection =
+        remaining.size > 0
+          ? { kind: 'nodes', ids: remaining }
+          : { kind: 'none' }
+      this.onSelectionChange?.(this.selection)
+    }
+    this.commitDocumentMutation({ ...this.document, memos: nextMemos })
+  }
+
+  duplicateMemos(memoIds: readonly string[]): readonly ErdMemo[] {
+    const originals = this.document.memos.filter((m) => memoIds.includes(m.id))
+    if (originals.length === 0) return []
+
+    const copies: ErdMemo[] = originals.map((m) => ({
+      ...m,
+      id: generateEntityId('memo'),
+      x: m.x + 28,
+      y: m.y + 28,
+    }))
+
+    this.commitDocumentMutation({
+      ...this.document,
+      memos: [...this.document.memos, ...copies],
+    })
+    this.setSelection({ kind: 'nodes', ids: new Set(copies.map((c) => c.id)) })
+    return copies
+  }
+
+  setEditingMemo(memoId: string | null): void {
+    if (memoId !== null && !this.memosById.has(memoId)) return
+    if (this.editingMemoId === memoId) return
+    this.editingMemoId = memoId
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
+  getMemoScreenRect(memoId: string): Box2D | null {
+    const memo = this.memosById.get(memoId)
+    if (!memo) return null
+    const tl = worldToScreen({ x: memo.x, y: memo.y }, this.camera)
+    const br = worldToScreen(
+      { x: memo.x + memo.width, y: memo.y + memo.height },
+      this.camera,
+    )
+    return {
+      x: tl.x,
+      y: tl.y,
+      width: br.x - tl.x,
+      height: br.y - tl.y,
+    }
+  }
+
+  // ── Connection Gesture (Interactive FK Linking) ────────────────────────
+
+  startConnection(
+    sourceTableId: string,
+    sourceColumnName: string | null = null,
+  ): void {
+    const metrics = this.tableMetricsById.get(sourceTableId)
+    if (!metrics) return
+    this.connecting = {
+      sourceTableId,
+      sourceColumnName,
+      cursorWorld: {
+        x: metrics.box.x + metrics.box.width + 24,
+        y: metrics.box.y + metrics.headerHeight * 0.5,
+      },
+    }
+    this.overlayDirty = true
+    this.scheduleFrame()
+    this.emitSnapshot()
+  }
+
+  cancelConnection(): void {
+    if (!this.connecting) return
+    this.connecting = null
+    this.overlayDirty = true
+    this.scheduleFrame()
+    this.emitSnapshot()
+  }
+
+  // ── In-Place Schema Editing (TableEditor + Auto settleOverlaps) ────────
+
+  private settleAfterTableResize(
+    doc: ErdDocument,
+    editedTableId: string,
+  ): ErdDocument {
+    const fonts = {
+      header: `600 13px ${this.renderer.theme.fontSans}`,
+      column: `400 12px ${this.renderer.theme.fontSans}`,
+      type: `400 11px ${this.renderer.theme.fontMono}`,
+    }
+
+    const boxes = doc.tables.map((t) => {
+      const m = computeTableMetrics(t, this.measureText, fonts)
+      return {
+        id: t.id,
+        x: m.box.x,
+        y: m.box.y,
+        width: m.box.width,
+        height: m.box.height,
+      }
+    })
+
+    const editedBox = boxes.find((b) => b.id === editedTableId)
+    if (!editedBox) return doc
+
+    const hasOverlap = boxes.some(
+      (other) => other.id !== editedTableId && boxesIntersect(editedBox, other),
+    )
+    if (!hasOverlap) return doc
+
+    const settled = settleOverlaps(boxes, {
+      gap: LAYOUT_METRICS.STACK_GAP,
+      pinnedIds: new Set([editedTableId]),
+    })
+    if (settled.overlapsResolved === 0) return doc
+
+    return {
+      ...doc,
+      tables: doc.tables.map((t) => {
+        const nextPos = settled.positions[t.id]
+        return nextPos ? { ...t, x: nextPos.x, y: nextPos.y } : t
+      }),
+    }
+  }
+
+  updateTableComment(tableId: string, comment: string | null): void {
+    const nextDoc = updateTableCommentInDoc(this.document, tableId, comment)
+    this.commitDocumentMutation(nextDoc)
+  }
+
+  upsertTableColumn(
+    tableId: string,
+    column: EditableColumnInput,
+    originalName?: string,
+  ): void {
+    const updated = upsertColumnInDoc(
+      this.document,
+      tableId,
+      column,
+      originalName,
+    )
+    if (updated === this.document) return
+    const settled = this.settleAfterTableResize(updated, tableId)
+    this.commitDocumentMutation(settled, { invalidateTables: true })
+  }
+
+  deleteTableColumn(tableId: string, columnName: string): void {
+    const updated = deleteColumnInDoc(this.document, tableId, columnName)
+    this.commitDocumentMutation(updated, { invalidateTables: true })
+  }
+
+  addRelation(input: EditableRelationInput): ErdRelation | null {
+    const { doc: updated, relation } = addRelationInDoc(this.document, input)
+    if (!relation) return null
+    this.commitDocumentMutation(updated, { invalidateTables: true })
+    return relation
+  }
+
+  deleteRelation(relationId: string): void {
+    const updated = deleteRelationInDoc(this.document, relationId)
+    this.commitDocumentMutation(updated, { invalidateTables: true })
+  }
+
+  applySchemaEdits(
+    edits: SchemaEditsState,
+    options: { readonly recordHistory?: boolean } = {},
+  ): void {
+    const updated = applySchemaEditsToDoc(this.document, edits)
+    this.commitDocumentMutation(updated, {
+      recordHistory: options.recordHistory ?? false,
+      invalidateTables: true,
+    })
+  }
+
+  // ── Export / Import Helpers (URL Sync & window.crowfoot*) ──────────────
+
+  exportLayoutDocument(): LayoutDocument {
+    const out: Record<string, { x: number; y: number; color?: TintColorKey }> =
+      {}
+    for (const table of this.document.tables) {
+      out[table.id] = {
+        x: Math.round(table.x),
+        y: Math.round(table.y),
+        ...(table.color ? { color: table.color } : {}),
+      }
+    }
+    return out
+  }
+
+  exportGroupsDocument(): GroupsDocument {
+    return this.document.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      tableNames: [...g.tableNames],
+      ...(g.color ? { color: g.color } : {}),
+    }))
+  }
+
+  exportMemosDocument(): MemosDocument {
+    return this.document.memos.map((m) => ({
+      id: m.id,
+      text: m.text,
+      x: Math.round(m.x),
+      y: Math.round(m.y),
+      width: Math.round(m.width),
+      height: Math.round(m.height),
+      fontSize: m.fontSize,
+      ...(m.color ? { color: m.color } : {}),
+    }))
+  }
+
+  applyLayoutDocument(
+    layout: LayoutDocument,
+    options: { readonly recordHistory?: boolean } = {},
+  ): void {
+    let changed = false
+    const nextTables = this.document.tables.map((t) => {
+      const entry = layout[t.id]
+      if (!entry) return t
+      const nextColor = entry.color !== undefined ? entry.color : t.color
+      if (t.x === entry.x && t.y === entry.y && t.color === nextColor) return t
+      changed = true
+      return { ...t, x: entry.x, y: entry.y, color: nextColor }
+    })
+    if (!changed) return
+    this.commitDocumentMutation(
+      { ...this.document, tables: nextTables },
+      { recordHistory: options.recordHistory ?? true, invalidateTables: true },
+    )
+  }
+
+  applyGroupsDocument(
+    groups: GroupsDocument,
+    options: { readonly recordHistory?: boolean } = {},
+  ): void {
+    const nextGroups: ErdGroup[] = groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      tableNames: [...g.tableNames],
+      color: g.color,
+    }))
+    this.commitDocumentMutation(
+      { ...this.document, groups: nextGroups },
+      { recordHistory: options.recordHistory ?? true },
+    )
+  }
+
+  applyMemosDocument(
+    memos: MemosDocument,
+    options: { readonly recordHistory?: boolean } = {},
+  ): void {
+    const nextMemos: ErdMemo[] = memos.map((m) => ({
+      id: m.id,
+      text: m.text,
+      x: m.x,
+      y: m.y,
+      width: Math.max(LAYOUT_METRICS.MIN_MEMO_WIDTH, m.width),
+      height: Math.max(LAYOUT_METRICS.MIN_MEMO_HEIGHT, m.height),
+      fontSize: m.fontSize,
+      color: m.color,
+    }))
+    this.commitDocumentMutation(
+      { ...this.document, memos: nextMemos },
+      { recordHistory: options.recordHistory ?? true },
+    )
+  }
+
+  // ── Display Mode, Visibility, Focus, Camera ────────────────────────────
 
   setDiffMode(mode: DiffDisplayMode): void {
     if (this.diffMode === mode) return
@@ -390,6 +1199,20 @@ export class ErdEngine {
     this.emitSnapshot()
   }
 
+  hideTables(tableIds: readonly string[]): void {
+    let changed = false
+    for (const id of tableIds) {
+      if (!this.hiddenTableIds.has(id)) {
+        this.hiddenTableIds.add(id)
+        changed = true
+      }
+    }
+    if (!changed) return
+    this.rebuildIndexes()
+    this.markAllDirty()
+    this.emitSnapshot()
+  }
+
   setHiddenTableIds(ids: readonly string[]): void {
     this.hiddenTableIds = new Set(ids)
     this.rebuildIndexes()
@@ -422,6 +1245,7 @@ export class ErdEngine {
     this.camera = next
     this.preferVectorTables = false
     this.scheduleZoomSettle()
+    this.notifyCameraListeners()
     this.markAllDirty()
     this.emitSnapshot()
   }
@@ -456,6 +1280,7 @@ export class ErdEngine {
     if (durationMs <= 0) {
       this.tween = null
       this.camera = target
+      this.notifyCameraListeners()
       this.markAllDirty()
       this.emitSnapshot()
       return
@@ -516,6 +1341,18 @@ export class ErdEngine {
     }
   }
 
+  getGroupHeaderScreenPoint(groupId: string): Point2D | null {
+    const gm = this.groupMetricsById.get(groupId)
+    if (!gm) return null
+    return worldToScreen(
+      {
+        x: gm.headerBox.x + gm.headerBox.width * 0.5,
+        y: gm.headerBox.y + gm.headerBox.height * 0.5,
+      },
+      this.camera,
+    )
+  }
+
   private effectiveLodTier(): LodTier {
     const zoomTier = resolveLodTier(this.camera.zoom, this.lodThresholds)
     if (zoomTier === 'group-only') {
@@ -565,7 +1402,12 @@ export class ErdEngine {
       }
     }
     for (const memo of this.document.memos) {
-      allBoxes.push({ x: memo.x, y: memo.y, width: memo.width, height: memo.height })
+      allBoxes.push({
+        x: memo.x,
+        y: memo.y,
+        width: memo.width,
+        height: memo.height,
+      })
     }
 
     const allTableIds = new Set(this.tablesById.keys())
@@ -604,6 +1446,8 @@ export class ErdEngine {
   destroy(): void {
     this.destroyed = true
     this.listeners.clear()
+    this.cameraListeners.clear()
+    this.detachConsoleHelpers?.()
     if (this.rafId !== null) cancelAnimationFrame(this.rafId)
     if (this.zoomSettleTimer !== null) clearTimeout(this.zoomSettleTimer)
     this.resizeObserver.disconnect()
@@ -617,7 +1461,10 @@ export class ErdEngine {
     return {
       ...table,
       columns: table.columns.filter(
-        (c) => c.isPrimaryKey || c.isForeignKey || (this.diffMode !== 'off' && c.diff !== undefined),
+        (c) =>
+          c.isPrimaryKey ||
+          c.isForeignKey ||
+          (this.diffMode !== 'off' && c.diff !== undefined),
       ),
     }
   }
@@ -681,6 +1528,7 @@ export class ErdEngine {
     this.groupedTableIds.clear()
     this.adjacencyByTable.clear()
     this.relationsById.clear()
+    this.memosById.clear()
 
     const fonts = {
       header: `600 13px ${this.renderer.theme.fontSans}`,
@@ -737,6 +1585,10 @@ export class ErdEngine {
       }
     }
 
+    for (const memo of this.document.memos) {
+      this.memosById.set(memo.id, memo)
+    }
+
     this.memoIndex.bulkLoad(
       this.document.memos.map((m) => ({
         id: m.id,
@@ -744,6 +1596,87 @@ export class ErdEngine {
         payload: m.id,
       })),
     )
+  }
+
+  /**
+   * Ultra-fast incremental update during drag (< 1ms on 300 tables):
+   * avoids re-measuring text or rebuilding spatial trees until pointerup.
+   */
+  private applyFastDragTranslation(
+    tableStarts: ReadonlyMap<string, Point2D>,
+    memoStarts: ReadonlyMap<string, Point2D>,
+    dx: number,
+    dy: number,
+  ): void {
+    const movedTableIds = new Set<string>()
+    if (tableStarts.size > 0) {
+      const nextTables: ErdTable[] = this.document.tables.map((t) => {
+        const start = tableStarts.get(t.id)
+        if (!start) return t
+        movedTableIds.add(t.id)
+        const updated: ErdTable = {
+          ...t,
+          x: Math.round(start.x + dx),
+          y: Math.round(start.y + dy),
+        }
+        const existingVisible = this.tablesById.get(t.id)
+        if (existingVisible) {
+          this.tablesById.set(t.id, {
+            ...existingVisible,
+            x: updated.x,
+            y: updated.y,
+          })
+        }
+        const metrics = this.tableMetricsById.get(t.id)
+        if (metrics) {
+          this.tableMetricsById.set(t.id, {
+            ...metrics,
+            box: { ...metrics.box, x: updated.x, y: updated.y },
+          })
+        }
+        return updated
+      })
+      this.document = { ...this.document, tables: nextTables }
+
+      for (const id of movedTableIds) {
+        const adj = this.adjacencyByTable.get(id)
+        if (adj) {
+          for (const relId of adj.relations) {
+            this.renderer.invalidateEdgeCache(relId)
+          }
+        }
+      }
+
+      const groupHeaderFont = `600 13px ${this.renderer.theme.fontSans}`
+      for (const group of this.document.groups) {
+        if (!group.tableNames.some((name) => movedTableIds.has(name))) continue
+        const gm = computeGroupMetrics(
+          group,
+          this.tableMetricsById,
+          this.tablesById,
+          this.measureText,
+          groupHeaderFont,
+        )
+        if (gm) this.groupMetricsById.set(group.id, gm)
+      }
+    }
+
+    if (memoStarts.size > 0) {
+      const nextMemos = this.document.memos.map((m) => {
+        const start = memoStarts.get(m.id)
+        if (!start) return m
+        const updated: ErdMemo = {
+          ...m,
+          x: Math.round(start.x + dx),
+          y: Math.round(start.y + dy),
+        }
+        this.memosById.set(m.id, updated)
+        return updated
+      })
+      this.document = { ...this.document, memos: nextMemos }
+    }
+
+    this.markAllDirty()
   }
 
   private linkAdjacency(from: string, to: string, relId: string): void {
@@ -756,7 +1689,20 @@ export class ErdEngine {
     entry.relations.add(relId)
   }
 
-  private hitTest(world: Point2D): HitTarget {
+  hitTestWorld(world: Point2D): HitTarget {
+    // 1. Selected memo 8-direction resize handles take priority in edit mode
+    if (this.editMode && this.selection.kind === 'nodes') {
+      for (let i = this.document.memos.length - 1; i >= 0; i--) {
+        const memo = this.document.memos[i]
+        if (!memo || !this.selection.ids.has(memo.id)) continue
+        const handle = hitTestMemoHandle(world, memo, this.camera.zoom)
+        if (handle) {
+          return { kind: 'memo-handle', memoId: memo.id, handle }
+        }
+      }
+    }
+
+    // 2. Group headers
     if (this.showGroups) {
       for (const group of this.document.groups) {
         const gm = this.groupMetricsById.get(group.id)
@@ -766,12 +1712,14 @@ export class ErdEngine {
       }
     }
 
+    // 3. Memos
     const memoHits = this.memoIndex.queryPoint(world)
     const topMemoId = memoHits[memoHits.length - 1]
     if (topMemoId) {
       return { kind: 'memo', memoId: topMemoId }
     }
 
+    // 4. Tables & columns
     const tableHits = this.tableIndex.queryPoint(world)
     const topTableId = tableHits[tableHits.length - 1]
     if (topTableId) {
@@ -820,7 +1768,10 @@ export class ErdEngine {
     if (this.zoomSettleTimer !== null) clearTimeout(this.zoomSettleTimer)
     this.zoomSettleTimer = setTimeout(() => {
       this.zoomSettleTimer = null
-      if (!this.destroyed && this.camera.zoom >= CAMERA_LIMITS.DEFAULT_TABLE_NAME_ZOOM) {
+      if (
+        !this.destroyed &&
+        this.camera.zoom >= CAMERA_LIMITS.DEFAULT_TABLE_NAME_ZOOM
+      ) {
         this.preferVectorTables = true
         this.sceneDirty = true
         this.scheduleFrame()
@@ -841,19 +1792,27 @@ export class ErdEngine {
 
     if (this.tween) {
       const elapsed = now - this.tween.startMs
-      const progress = this.tween.durationMs <= 0 ? 1 : elapsed / this.tween.durationMs
+      const progress =
+        this.tween.durationMs <= 0 ? 1 : elapsed / this.tween.durationMs
       this.camera = lerpCamera(this.tween.from, this.tween.to, progress)
+      this.notifyCameraListeners()
       this.sceneDirty = true
       this.overlayDirty = true
       if (progress >= 1) {
         this.camera = this.tween.to
         this.tween = null
+        this.notifyCameraListeners()
         this.emitSnapshot()
       }
     }
 
     const lodTier = this.effectiveLodTier()
-    const viewWorld = getViewportWorldBounds(this.width, this.height, this.camera, 120)
+    const viewWorld = getViewportWorldBounds(
+      this.width,
+      this.height,
+      this.camera,
+      120,
+    )
 
     const visibleTableList = this.tableIndex.queryRect(viewWorld)
     const visibleTableIds = new Set<string>(visibleTableList)
@@ -902,6 +1861,10 @@ export class ErdEngine {
       activeTableId: this.activeTableId,
       selection: this.selection,
       marqueeWorld,
+      editMode: this.editMode,
+      editingMemoId: this.editingMemoId,
+      groupPreview: this.groupPreview,
+      connecting: this.connecting,
       preferVectorTables: this.preferVectorTables,
       animationTimeMs: now,
     }
@@ -911,7 +1874,10 @@ export class ErdEngine {
       this.sceneDirty = false
     }
 
-    if (this.overlayDirty || (highlights.relations.size > 0 && lodTier !== 'group-only')) {
+    if (
+      this.overlayDirty ||
+      (highlights.relations.size > 0 && lodTier !== 'group-only')
+    ) {
       this.renderer.renderOverlay(this.overlayCtx, input)
       this.overlayDirty = false
     }
@@ -924,7 +1890,9 @@ export class ErdEngine {
     this.fpsFrames += 1
     if (this.fpsWindowStart === 0) this.fpsWindowStart = now
     if (now - this.fpsWindowStart >= 400) {
-      this.fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsWindowStart))
+      this.fps = Math.round(
+        (this.fpsFrames * 1000) / (now - this.fpsWindowStart),
+      )
       this.fpsFrames = 0
       this.fpsWindowStart = now
       this.onStats?.(this.getStats())
@@ -932,12 +1900,17 @@ export class ErdEngine {
       this.onStats?.(this.getStats())
     }
 
-    if (this.tween !== null || (highlights.relations.size > 0 && lodTier !== 'group-only')) {
+    if (
+      this.tween !== null ||
+      (highlights.relations.size > 0 && lodTier !== 'group-only')
+    ) {
       this.scheduleFrame()
     }
   }
 
-  private getLocalScreenPoint(event: MouseEvent | PointerEvent | WheelEvent): Point2D {
+  private getLocalScreenPoint(
+    event: MouseEvent | PointerEvent | WheelEvent,
+  ): Point2D {
     const rect = this.sceneCanvas.getBoundingClientRect()
     return {
       x: event.clientX - rect.left,
@@ -945,61 +1918,207 @@ export class ErdEngine {
     }
   }
 
+  private applyNodeClickSelection(
+    nodeId: string,
+    event: {
+      readonly metaKey: boolean
+      readonly ctrlKey: boolean
+      readonly shiftKey: boolean
+    },
+  ): void {
+    const alreadySelected =
+      this.selection.kind === 'nodes' && this.selection.ids.has(nodeId)
+    if (event.metaKey || event.ctrlKey) {
+      const nextIds = new Set(
+        this.selection.kind === 'nodes' ? this.selection.ids : [],
+      )
+      if (nextIds.has(nodeId)) nextIds.delete(nodeId)
+      else nextIds.add(nodeId)
+      this.selection =
+        nextIds.size > 0 ? { kind: 'nodes', ids: nextIds } : { kind: 'none' }
+    } else if (event.shiftKey) {
+      const nextIds = new Set(
+        this.selection.kind === 'nodes' ? this.selection.ids : [],
+      )
+      nextIds.add(nodeId)
+      this.selection = { kind: 'nodes', ids: nextIds }
+    } else if (!alreadySelected) {
+      this.selection = { kind: 'nodes', ids: new Set([nodeId]) }
+    }
+    this.onSelectionChange?.(this.selection)
+  }
+
+  private buildDragStarts(ids: ReadonlySet<string>): {
+    readonly tableStarts: Map<string, Point2D>
+    readonly memoStarts: Map<string, Point2D>
+  } {
+    const tableStarts = new Map<string, Point2D>()
+    const memoStarts = new Map<string, Point2D>()
+    for (const id of ids) {
+      const t = this.tablesById.get(id)
+      if (t) tableStarts.set(id, { x: t.x, y: t.y })
+      const m = this.memosById.get(id)
+      if (m) memoStarts.set(id, { x: m.x, y: m.y })
+    }
+    return { tableStarts, memoStarts }
+  }
+
   private readonly handlePointerDown = (event: PointerEvent): void => {
-    this.sceneCanvas.setPointerCapture(event.pointerId)
+    if (event.button === 2) return
+    if (this.sceneCanvas.setPointerCapture) {
+      try {
+        this.sceneCanvas.setPointerCapture(event.pointerId)
+      } catch {
+        // Synthetic PointerEvent in tests may not have an active pointerId
+      }
+    }
     const screen = this.getLocalScreenPoint(event)
     const world = screenToWorld(screen, this.camera)
 
-    if (event.button === 1 || event.button === 2) {
+    if (event.button === 1) {
       this.drag = { kind: 'pan', lastScreen: screen }
       return
     }
 
-    const hit = this.hitTest(world)
-    if (event.shiftKey && hit.kind === 'none') {
+    const hit = this.hitTestWorld(world)
+
+    // Interactive FK connection mode completion or cancellation
+    if (this.connecting) {
+      if (
+        hit.kind === 'table' &&
+        hit.tableId !== this.connecting.sourceTableId
+      ) {
+        const completed: ConnectionCompleteEvent = {
+          sourceTableId: this.connecting.sourceTableId,
+          sourceColumnName: this.connecting.sourceColumnName,
+          targetTableId: hit.tableId,
+          targetColumnName: hit.columnName,
+        }
+        this.connecting = null
+        this.overlayDirty = true
+        this.scheduleFrame()
+        this.emitSnapshot()
+        this.onConnectionComplete?.(completed)
+      } else {
+        this.cancelConnection()
+      }
+      return
+    }
+
+    // 8-direction memo resize handle
+    if (hit.kind === 'memo-handle') {
+      const memo = this.memosById.get(hit.memoId)
+      if (!memo) return
+      this.drag = {
+        kind: 'memo-resize',
+        memoId: memo.id,
+        handle: hit.handle,
+        originWorld: world,
+        startBox: {
+          x: memo.x,
+          y: memo.y,
+          width: memo.width,
+          height: memo.height,
+        },
+        beforeSlice: this.captureEditableSlice(),
+        hasMoved: false,
+      }
+      return
+    }
+
+    // Partial marquee selection: left-drag on empty canvas in edit mode OR shift-drag in view mode
+    if (hit.kind === 'none' && (this.editMode || event.shiftKey)) {
+      this.setActiveTable(null)
+      this.selection = { kind: 'none' }
+      this.onSelectionChange?.(this.selection)
       this.drag = { kind: 'marquee', startWorld: world, currentWorld: world }
       this.overlayDirty = true
       this.scheduleFrame()
+      this.emitSnapshot()
       return
     }
 
     if (hit.kind === 'table') {
       this.setActiveTable(hit.tableId)
-
-      const alreadySelected =
-        this.selection.kind === 'nodes' && this.selection.ids.has(hit.tableId)
-      if (event.metaKey || event.ctrlKey || event.shiftKey) {
-        const nextIds = new Set(
-          this.selection.kind === 'nodes' ? this.selection.ids : [],
-        )
-        if (nextIds.has(hit.tableId)) nextIds.delete(hit.tableId)
-        else nextIds.add(hit.tableId)
-        this.selection =
-          nextIds.size > 0 ? { kind: 'nodes', ids: nextIds } : { kind: 'none' }
-      } else if (!alreadySelected) {
-        this.selection = { kind: 'nodes', ids: new Set([hit.tableId]) }
-      }
-      this.onSelectionChange?.(this.selection)
+      this.applyNodeClickSelection(hit.tableId, event)
       this.emitSnapshot()
 
       const dragIds =
-        this.selection.kind === 'nodes' ? this.selection.ids : new Set([hit.tableId])
-      const starts = new Map<string, Point2D>()
-      for (const id of dragIds) {
-        const t = this.tablesById.get(id)
-        if (t) starts.set(id, { x: t.x, y: t.y })
+        this.selection.kind === 'nodes'
+          ? this.selection.ids
+          : new Set([hit.tableId])
+      const { tableStarts, memoStarts } = this.buildDragStarts(dragIds)
+      this.drag = {
+        kind: 'nodes',
+        originWorld: world,
+        tableStarts,
+        memoStarts,
+        beforeSlice: this.captureEditableSlice(),
+        hasMoved: false,
       }
-      this.drag = { kind: 'tables', originWorld: world, starts }
+      this.overlayDirty = true
+      this.scheduleFrame()
+      return
+    }
+
+    if (hit.kind === 'memo') {
+      this.setActiveTable(null)
+      this.applyNodeClickSelection(hit.memoId, event)
+      this.emitSnapshot()
+
+      if (this.editMode && event.detail >= 2) {
+        this.setEditingMemo(hit.memoId)
+        return
+      }
+
+      const dragIds =
+        this.selection.kind === 'nodes'
+          ? this.selection.ids
+          : new Set([hit.memoId])
+      const { tableStarts, memoStarts } = this.buildDragStarts(dragIds)
+      this.drag = {
+        kind: 'nodes',
+        originWorld: world,
+        tableStarts,
+        memoStarts,
+        beforeSlice: this.captureEditableSlice(),
+        hasMoved: false,
+      }
       this.overlayDirty = true
       this.scheduleFrame()
       return
     }
 
     if (hit.kind === 'group-header') {
+      this.setActiveTable(null)
+      if (event.detail >= 2) {
+        this.selectGroupMembers(hit.groupId)
+        return
+      }
+
       this.selection = { kind: 'group', groupId: hit.groupId }
       this.onSelectionChange?.(this.selection)
       this.markAllDirty()
       this.emitSnapshot()
+
+      const group = this.document.groups.find((g) => g.id === hit.groupId)
+      if (group) {
+        const tableStarts = new Map<string, Point2D>()
+        for (const name of group.tableNames) {
+          const t = this.tablesById.get(name)
+          if (t) tableStarts.set(name, { x: t.x, y: t.y })
+        }
+        if (tableStarts.size > 0) {
+          this.drag = {
+            kind: 'group',
+            groupId: hit.groupId,
+            originWorld: world,
+            tableStarts,
+            beforeSlice: this.captureEditableSlice(),
+            hasMoved: false,
+          }
+        }
+      }
       return
     }
 
@@ -1016,11 +2135,29 @@ export class ErdEngine {
     const screen = this.getLocalScreenPoint(event)
     const world = screenToWorld(screen, this.camera)
 
+    if (this.connecting) {
+      this.connecting = { ...this.connecting, cursorWorld: world }
+      this.sceneCanvas.style.cursor = 'crosshair'
+      this.overlayDirty = true
+      this.scheduleFrame()
+      return
+    }
+
     if (!this.drag) {
-      const hit = this.hitTest(world)
+      const hit = this.hitTestWorld(world)
       const nextHover = hit.kind === 'table' ? hit.tableId : null
-      this.sceneCanvas.style.cursor =
-        hit.kind === 'table' || hit.kind === 'group-header' ? 'pointer' : 'grab'
+      if (hit.kind === 'memo-handle') {
+        this.sceneCanvas.style.cursor = cursorForResizeHandle(hit.handle)
+      } else if (
+        hit.kind === 'table' ||
+        hit.kind === 'group-header' ||
+        hit.kind === 'memo'
+      ) {
+        this.sceneCanvas.style.cursor = 'pointer'
+      } else {
+        this.sceneCanvas.style.cursor = this.editMode ? 'crosshair' : 'grab'
+      }
+
       if (nextHover !== this.hoveredTableId) {
         this.hoveredTableId = nextHover
         this.overlayDirty = true
@@ -1037,6 +2174,7 @@ export class ErdEngine {
       this.camera = panCamera(this.camera, dx, dy)
       this.tween = null
       this.preferVectorTables = false
+      this.notifyCameraListeners()
       this.markAllDirty()
       return
     }
@@ -1049,9 +2187,11 @@ export class ErdEngine {
         width: Math.abs(world.x - this.drag.startWorld.x),
         height: Math.abs(world.y - this.drag.startWorld.y),
       }
-      const caught = this.tableIndex.queryRect(box)
+      const caughtTables = this.tableIndex.queryRect(box)
+      const caughtMemos = this.memoIndex.queryRect(box)
+      const combined = new Set([...caughtTables, ...caughtMemos])
       this.selection =
-        caught.length > 0 ? { kind: 'nodes', ids: new Set(caught) } : { kind: 'none' }
+        combined.size > 0 ? { kind: 'nodes', ids: combined } : { kind: 'none' }
       this.onSelectionChange?.(this.selection)
       this.overlayDirty = true
       this.scheduleFrame()
@@ -1059,43 +2199,79 @@ export class ErdEngine {
       return
     }
 
-    if (this.drag.kind === 'tables') {
+    if (this.drag.kind === 'nodes') {
       const dx = world.x - this.drag.originWorld.x
       const dy = world.y - this.drag.originWorld.y
       if (dx === 0 && dy === 0) return
+      this.drag.hasMoved = true
+      this.applyFastDragTranslation(
+        this.drag.tableStarts,
+        this.drag.memoStarts,
+        dx,
+        dy,
+      )
+      return
+    }
 
-      const movedIds = new Set<string>()
-      const nextTables: ErdTable[] = this.document.tables.map((t) => {
-        const start = this.drag?.kind === 'tables' ? this.drag.starts.get(t.id) : undefined
-        if (!start) return t
-        movedIds.add(t.id)
-        return { ...t, x: start.x + dx, y: start.y + dy }
+    if (this.drag.kind === 'group') {
+      const dx = world.x - this.drag.originWorld.x
+      const dy = world.y - this.drag.originWorld.y
+      if (dx === 0 && dy === 0) return
+      this.drag.hasMoved = true
+      this.applyFastDragTranslation(this.drag.tableStarts, new Map(), dx, dy)
+      return
+    }
+
+    if (this.drag.kind === 'memo-resize') {
+      const dx = world.x - this.drag.originWorld.x
+      const dy = world.y - this.drag.originWorld.y
+      if (dx === 0 && dy === 0) return
+      this.drag.hasMoved = true
+      const resized = applyMemoResize(
+        this.drag.startBox,
+        this.drag.handle,
+        dx,
+        dy,
+      )
+      const targetId = this.drag.memoId
+      const nextMemos = this.document.memos.map((m) => {
+        if (m.id !== targetId) return m
+        const updated: ErdMemo = { ...m, ...resized }
+        this.memosById.set(m.id, updated)
+        return updated
       })
-
-      this.document = { ...this.document, tables: nextTables }
-      for (const id of movedIds) {
-        const adj = this.adjacencyByTable.get(id)
-        if (adj) {
-          for (const relId of adj.relations) {
-            this.renderer.invalidateEdgeCache(relId)
-          }
-        }
-      }
-      this.rebuildIndexes()
+      this.document = { ...this.document, memos: nextMemos }
       this.markAllDirty()
     }
   }
 
   private readonly handlePointerUp = (event: PointerEvent): void => {
-    if (this.sceneCanvas.hasPointerCapture(event.pointerId)) {
+    if (this.sceneCanvas.hasPointerCapture?.(event.pointerId)) {
       this.sceneCanvas.releasePointerCapture(event.pointerId)
     }
-    if (this.drag) {
-      const wasPan = this.drag.kind === 'pan'
-      this.drag = null
-      this.overlayDirty = true
-      this.scheduleFrame()
-      if (wasPan) this.emitSnapshot()
+    if (!this.drag) return
+
+    const finished = this.drag
+    this.drag = null
+
+    if (
+      (finished.kind === 'nodes' ||
+        finished.kind === 'group' ||
+        finished.kind === 'memo-resize') &&
+      finished.hasMoved
+    ) {
+      this.history.push(finished.beforeSlice)
+      this.documentVersion += 1
+      this.rebuildIndexes()
+      this.markAllDirty()
+      this.emitSnapshot()
+      return
+    }
+
+    this.overlayDirty = true
+    this.scheduleFrame()
+    if (finished.kind === 'pan' || finished.kind === 'marquee') {
+      this.emitSnapshot()
     }
   }
 
@@ -1105,11 +2281,21 @@ export class ErdEngine {
     const isPinch = event.ctrlKey || event.metaKey
     const intensity = isPinch ? 0.01 : 0.0018
     const zoomFactor = Math.exp(-event.deltaY * intensity)
-    this.setCamera(zoomCameraAt(this.camera, this.camera.zoom * zoomFactor, screen))
+    this.setCamera(
+      zoomCameraAt(this.camera, this.camera.zoom * zoomFactor, screen),
+    )
   }
 
   private readonly handleContextMenu = (event: MouseEvent): void => {
     event.preventDefault()
+    const screen = this.getLocalScreenPoint(event)
+    const world = screenToWorld(screen, this.camera)
+    const target = this.hitTestWorld(world)
+    this.onContextMenu?.({
+      screen: { x: event.clientX, y: event.clientY },
+      world,
+      target,
+    })
   }
 
   private bindEvents(): void {
@@ -1117,7 +2303,9 @@ export class ErdEngine {
     this.sceneCanvas.addEventListener('pointermove', this.handlePointerMove)
     this.sceneCanvas.addEventListener('pointerup', this.handlePointerUp)
     this.sceneCanvas.addEventListener('pointercancel', this.handlePointerUp)
-    this.sceneCanvas.addEventListener('wheel', this.handleWheel, { passive: false })
+    this.sceneCanvas.addEventListener('wheel', this.handleWheel, {
+      passive: false,
+    })
     this.sceneCanvas.addEventListener('contextmenu', this.handleContextMenu)
   }
 

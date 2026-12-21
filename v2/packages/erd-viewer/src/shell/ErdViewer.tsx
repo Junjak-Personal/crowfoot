@@ -1,6 +1,7 @@
 import {
   type AutoLayoutResult,
   computeAutoLayoutWorker,
+  type ContextMenuEvent,
   type ErdDocument,
   ErdEngine,
   type ExportPngScope,
@@ -22,18 +23,24 @@ import {
   useRef,
   useState,
 } from 'react'
+import { MemoEditorOverlay } from '../overlays/MemoEditorOverlay.tsx'
 import { RootToastProvider, useToast } from '../primitives/RootToast.tsx'
 import { RootTooltipProvider } from '../primitives/RootTooltip.tsx'
 import { shallowArrayEqual, useEngineSlice } from '../state/useEngineSlice.ts'
 import '../theme/tokens.css'
 import {
+  applyParsedEditUrlToEngine,
   createDebouncedUrlWriter,
+  extractEditUrlDeltas,
   parseViewerUrlState,
+  serializeViewerUrlState,
   type ViewerUrlState,
 } from '../url-sync/urlSync.ts'
 import { CommandPalette } from './CommandPalette.tsx'
+import { ContextMenu } from './ContextMenu.tsx'
 import styles from './ErdViewer.module.css'
 import { LeftPane } from './LeftPane.tsx'
+import { SelectionHud } from './SelectionHud.tsx'
 import { TableDetailDrawer } from './TableDetailDrawer.tsx'
 import { Toolbar, ZoomControls } from './Toolbar.tsx'
 
@@ -53,10 +60,18 @@ export type ErdViewerProps = {
     readonly blob: Blob
     readonly elapsedMs: number
   }) => void
+  readonly onShareLinkCopied?: (url: string) => void
   readonly onShellRender?: () => void
 }
 
 const EMPTY_IDS: readonly string[] = []
+
+const isTypingElement = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  return target.isContentEditable
+}
 
 const triggerBlobDownload = (blob: Blob, filename: string): void => {
   const url = URL.createObjectURL(blob)
@@ -69,27 +84,76 @@ const triggerBlobDownload = (blob: Blob, filename: string): void => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const buildCurrentViewerUrlState = (engine: ErdEngine): ViewerUrlState => {
+  const snap = engine.getSnapshot()
+  const deltas = extractEditUrlDeltas(
+    engine.getBaseDocument(),
+    engine.getDocument(),
+  )
+  return {
+    active: snap.activeTableId,
+    show: snap.showMode,
+    hidden: snap.hiddenTableIds,
+    showGroups: snap.showGroups,
+    diff: snap.diffMode,
+    focus: snap.focusState,
+    edit: snap.editMode,
+    ...deltas,
+  }
+}
+
+const ConnectingBanner = ({
+  engine,
+}: {
+  readonly engine: ErdEngine | null
+}) => {
+  const connectingFrom = useEngineSlice(engine, (s) => s.connectingFrom, null)
+  if (!engine || !connectingFrom) return null
+
+  return (
+    <div className={styles.connectingBanner} data-testid="cf-connecting-banner">
+      <span>
+        Click a target table to create FK from{' '}
+        <strong>{connectingFrom.sourceTableId}</strong>
+      </span>
+      <button
+        type="button"
+        className={styles.connectingCancel}
+        onClick={() => engine.cancelConnection()}
+      >
+        Cancel (ESC)
+      </button>
+    </div>
+  )
+}
+
 const ActiveDrawerSlot = ({
   engine,
-  document,
+  fallbackDocument,
   schema,
   diff,
   onSelectTable,
   onFocusTable,
 }: {
   readonly engine: ErdEngine | null
-  readonly document: ErdDocument
+  readonly fallbackDocument: ErdDocument
   readonly schema: Schema
   readonly diff?: SchemaDiffDocument
   readonly onSelectTable: (tableId: string) => void
   readonly onFocusTable: (tableId: string, depth: FocusDepth) => void
 }) => {
   const activeTableId = useEngineSlice(engine, (s) => s.activeTableId, null)
+  const docVersion = useEngineSlice(engine, (s) => s.documentVersion, 0)
+
+  const liveDoc = useMemo(() => {
+    void docVersion
+    return engine ? engine.getDocument() : fallbackDocument
+  }, [engine, docVersion, fallbackDocument])
 
   const activeTable = useMemo(() => {
     if (!activeTableId) return null
-    return document.tables.find((t) => t.id === activeTableId) ?? null
-  }, [activeTableId, document.tables])
+    return liveDoc.tables.find((t) => t.id === activeTableId) ?? null
+  }, [activeTableId, liveDoc.tables])
 
   if (!activeTable) return null
 
@@ -97,12 +161,42 @@ const ActiveDrawerSlot = ({
     <TableDetailDrawer
       engine={engine}
       table={activeTable}
+      allTables={liveDoc.tables}
       schema={schema}
       diff={diff}
-      relations={document.relations}
+      relations={liveDoc.relations}
       onClose={() => engine?.setActiveTable(null)}
       onSelectTable={onSelectTable}
       onFocusTable={onFocusTable}
+    />
+  )
+}
+
+const LiveLeftPaneSlot = ({
+  engine,
+  fallbackDocument,
+  onClose,
+  onSelectTable,
+}: {
+  readonly engine: ErdEngine | null
+  readonly fallbackDocument: ErdDocument
+  readonly onClose: () => void
+  readonly onSelectTable: (tableId: string) => void
+}) => {
+  const docVersion = useEngineSlice(engine, (s) => s.documentVersion, 0)
+  const liveDoc = useMemo(() => {
+    void docVersion
+    return engine ? engine.getDocument() : fallbackDocument
+  }, [engine, docVersion, fallbackDocument])
+
+  return (
+    <LeftPane
+      engine={engine}
+      tables={liveDoc.tables}
+      groups={liveDoc.groups}
+      hasDiff={liveDoc.diff.hasDiff}
+      onClose={onClose}
+      onSelectTable={onSelectTable}
     />
   )
 }
@@ -130,6 +224,8 @@ const UrlSyncEffect = ({
   const diff = useEngineSlice(engine, (s) => s.diffMode, 'off')
   const hasDiff = useEngineSlice(engine, (s) => s.hasDiff, false)
   const focus = useEngineSlice(engine, (s) => s.focusState, null)
+  const editMode = useEngineSlice(engine, (s) => s.editMode, false)
+  const docVersion = useEngineSlice(engine, (s) => s.documentVersion, 0)
 
   const writerRef = useRef<ReturnType<typeof createDebouncedUrlWriter> | null>(
     null,
@@ -138,7 +234,7 @@ const UrlSyncEffect = ({
 
   useEffect(() => {
     if (!enabled) return
-    const writer = createDebouncedUrlWriter({ delayMs: 180 })
+    const writer = createDebouncedUrlWriter({ delayMs: 300 })
     writerRef.current = writer
     return () => {
       writer.cancel()
@@ -152,16 +248,28 @@ const UrlSyncEffect = ({
       mountedRef.current = true
       return
     }
-    const state: ViewerUrlState = {
-      active,
-      show,
-      hidden,
-      showGroups,
-      diff,
-      focus,
-    }
-    writerRef.current?.schedule(state, hasDiff)
-  }, [enabled, engine, active, show, hidden, showGroups, diff, hasDiff, focus])
+    void active
+    void show
+    void hidden
+    void showGroups
+    void diff
+    void focus
+    void editMode
+    void docVersion
+    writerRef.current?.schedule(buildCurrentViewerUrlState(engine), hasDiff)
+  }, [
+    enabled,
+    engine,
+    active,
+    show,
+    hidden,
+    showGroups,
+    diff,
+    hasDiff,
+    focus,
+    editMode,
+    docVersion,
+  ])
 
   return null
 }
@@ -178,6 +286,7 @@ const ErdViewerInner = ({
   onEngineReady,
   onLayoutComplete,
   onExportComplete,
+  onShareLinkCopied,
   onShellRender,
 }: ErdViewerProps) => {
   onShellRender?.()
@@ -187,6 +296,7 @@ const ErdViewerInner = ({
   const [engine, setEngine] = useState<ErdEngine | null>(null)
   const [leftPaneOpen, setLeftPaneOpen] = useState(initialLeftPaneOpen)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [contextMenu, setContextMenu] = useState<ContextMenuEvent | null>(null)
   const [isTidying, setIsTidying] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
 
@@ -201,12 +311,57 @@ const ErdViewerInner = ({
   onLayoutCompleteRef.current = onLayoutComplete
   const onExportCompleteRef = useRef(onExportComplete)
   onExportCompleteRef.current = onExportComplete
+  const onShareLinkCopiedRef = useRef(onShareLinkCopied)
+  onShareLinkCopiedRef.current = onShareLinkCopied
+  const pushToastRef = useRef(pushToast)
+  pushToastRef.current = pushToast
 
   // Mount canvas engine once
   useEffect(() => {
     const host = canvasHostRef.current
     if (!host) return
-    const instance = new ErdEngine(host)
+    const instance = new ErdEngine(host, {
+      onContextMenu: (ev) => {
+        setContextMenu(ev)
+      },
+      onConnectionComplete: (ev) => {
+        const doc = instance.getDocument()
+        const srcTable = doc.tables.find((t) => t.id === ev.sourceTableId)
+        const tgtTable = doc.tables.find((t) => t.id === ev.targetTableId)
+        if (!srcTable || !tgtTable) return
+
+        const sourceColumn =
+          ev.sourceColumnName ??
+          srcTable.columns.find((c) => c.isPrimaryKey)?.name ??
+          srcTable.columns[0]?.name ??
+          'id'
+        const targetColumn =
+          ev.targetColumnName ??
+          tgtTable.columns.find((c) => c.name === `${ev.sourceTableId}_id`)
+            ?.name ??
+          tgtTable.columns[0]?.name ??
+          'id'
+
+        const created = instance.addRelation({
+          sourceTable: ev.sourceTableId,
+          sourceColumn,
+          targetTable: ev.targetTableId,
+          targetColumn,
+          cardinality: 'ONE_TO_MANY',
+        })
+        if (created) {
+          pushToastRef.current(
+            `Linked ${ev.sourceTableId}.${sourceColumn} → ${ev.targetTableId}.${targetColumn}`,
+            'success',
+          )
+        } else {
+          pushToastRef.current(
+            'Relation already exists between those columns',
+            'info',
+          )
+        }
+      },
+    })
     setEngine(instance)
     onEngineReadyRef.current?.(instance)
     return () => {
@@ -231,6 +386,7 @@ const ErdViewerInner = ({
         engine.setDiffMode(parsed.diff)
       if (parsed.hidden && parsed.hidden.length > 0)
         engine.setHiddenTableIds(parsed.hidden)
+      applyParsedEditUrlToEngine(engine, parsed)
       if (parsed.focus)
         engine.focusTable(parsed.focus.tableId, parsed.focus.depth)
       if (parsed.active)
@@ -262,17 +418,51 @@ const ErdViewerInner = ({
     }
   }, [engine, erdDocument, layout, syncUrl])
 
-  // Global keyboard shortcuts (Cmd/Ctrl+K for CommandPalette)
+  // Global keyboard shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Escape)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      const mod = event.metaKey || event.ctrlKey
+      const lower = event.key.toLowerCase()
+
+      if (mod && lower === 'k') {
         event.preventDefault()
         setPaletteOpen((prev) => !prev)
+        return
+      }
+
+      if (isTypingElement(event.target)) return
+
+      if (mod && lower === 'z' && !event.shiftKey) {
+        if (engine?.undo()) {
+          event.preventDefault()
+        }
+        return
+      }
+
+      if ((mod && lower === 'z' && event.shiftKey) || (mod && lower === 'y')) {
+        if (engine?.redo()) {
+          event.preventDefault()
+        }
+        return
+      }
+
+      if (event.key === 'Escape') {
+        if (contextMenu) {
+          setContextMenu(null)
+          return
+        }
+        if (engine?.getSnapshot().connectingFrom) {
+          engine.cancelConnection()
+          return
+        }
+        if (engine?.getSelection().kind !== 'none') {
+          engine?.clearSelection()
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [engine, contextMenu])
 
   const handleSelectTable = useCallback(
     (tableId: string) => {
@@ -307,6 +497,7 @@ const ErdViewerInner = ({
       engine.applyTablePositions(result.positions, {
         fit: true,
         durationMs: 280,
+        recordHistory: true,
       })
       onLayoutCompleteRef.current?.(result)
       pushToast(
@@ -345,6 +536,35 @@ const ErdViewerInner = ({
     [engine, isExporting, pushToast],
   )
 
+  const handleCopyShareLink = useCallback(async () => {
+    if (!engine || typeof window === 'undefined') return
+    const state = buildCurrentViewerUrlState(engine)
+    const search = serializeViewerUrlState(state, {
+      existingSearch: window.location.search,
+      hasDiff: engine.getSnapshot().hasDiff,
+    })
+    const fullUrl = `${window.location.origin}${window.location.pathname}${search}${window.location.hash}`
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${search}${window.location.hash}`,
+    )
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl)
+      }
+    } catch {
+      // Clipboard API may be unavailable in non-HTTPS / headless contexts; URL is still updated
+    }
+
+    onShareLinkCopiedRef.current?.(fullUrl)
+    pushToast('Share link copied to clipboard', 'success')
+  }, [engine, pushToast])
+
+  const liveTables = engine ? engine.getDocument().tables : erdDocument.tables
+  const liveGroups = engine ? engine.getDocument().groups : erdDocument.groups
+
   return (
     <div className="cf-root" data-testid="cf-erd-viewer">
       <UrlSyncEffect engine={engine} enabled={syncUrl} />
@@ -359,15 +579,14 @@ const ErdViewerInner = ({
         onOpenPalette={() => setPaletteOpen(true)}
         onTidyUp={() => void handleTidyUp()}
         onExportPng={(scope) => void handleExportPng(scope)}
+        onCopyShareLink={() => void handleCopyShareLink()}
       />
 
       <div className={styles.workspace}>
         {leftPaneOpen ? (
-          <LeftPane
+          <LiveLeftPaneSlot
             engine={engine}
-            tables={erdDocument.tables}
-            groups={erdDocument.groups}
-            hasDiff={erdDocument.diff.hasDiff}
+            fallbackDocument={erdDocument}
             onClose={() => setLeftPaneOpen(false)}
             onSelectTable={handleSelectTable}
           />
@@ -379,10 +598,13 @@ const ErdViewerInner = ({
             className={styles.canvasHost}
             data-testid="cf-canvas-host"
           />
+          <ConnectingBanner engine={engine} />
+          <MemoEditorOverlay engine={engine} />
+          <SelectionHud engine={engine} />
           <ZoomControls engine={engine} />
           <ActiveDrawerSlot
             engine={engine}
-            document={erdDocument}
+            fallbackDocument={erdDocument}
             schema={schema}
             diff={diff}
             onSelectTable={handleSelectTable}
@@ -391,10 +613,20 @@ const ErdViewerInner = ({
         </main>
       </div>
 
+      {contextMenu && engine ? (
+        <ContextMenu
+          engine={engine}
+          event={contextMenu}
+          onClose={() => setContextMenu(null)}
+          onTidyUp={() => void handleTidyUp()}
+          onSelectTable={handleSelectTable}
+        />
+      ) : null}
+
       {paletteOpen ? (
         <CommandPalette
-          tables={erdDocument.tables}
-          groups={erdDocument.groups}
+          tables={liveTables}
+          groups={liveGroups}
           onSelectTable={handleSelectTable}
           onClose={() => setPaletteOpen(false)}
         />

@@ -246,7 +246,7 @@ try {
       document.querySelector('[data-testid="cf-diff-only"]').click();
       await waitFor(() => engine.getSnapshot().diffMode === 'only', 'diff changed only');
       const changedOnlyCount = engine.getSnapshot().stats.totalTables;
-      await sleep(260);
+      await sleep(360);
       const urlDuringChangedOnly = window.location.search;
 
       document.querySelector('[data-testid="cf-diff-overlay"]').click();
@@ -258,7 +258,7 @@ try {
       await waitFor(() => engine.getSnapshot().focusState?.depth === 1, 'focus 1-hop');
       const focusChipText = await waitFor(() => document.querySelector('[data-testid="cf-focus-chip"]')?.textContent, 'focus chip');
       const focusTableCount = engine.getSnapshot().stats.totalTables;
-      await sleep(260);
+      await sleep(360);
       const urlDuringFocus = window.location.search;
 
       document.querySelector('[data-testid="cf-focus-clear"]').click();

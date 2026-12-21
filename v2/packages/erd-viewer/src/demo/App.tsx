@@ -20,6 +20,7 @@ type ViewerDebugHandle = {
     readonly type: string
     readonly elapsedMs: number
   }[]
+  readonly getLastShareUrl: () => string | null
 }
 
 declare global {
@@ -59,6 +60,7 @@ export const DemoApp = () => {
       readonly elapsedMs: number
     }[]
   >([])
+  const lastShareUrlRef = useRef<string | null>(null)
 
   const handleEngineReady = useCallback((engine: ErdEngine) => {
     engineRef.current = engine
@@ -87,6 +89,10 @@ export const DemoApp = () => {
     [],
   )
 
+  const handleShareLinkCopied = useCallback((url: string) => {
+    lastShareUrlRef.current = url
+  }, [])
+
   const handleShellRender = useCallback(() => {
     shellRenderCountRef.current += 1
   }, [])
@@ -102,6 +108,7 @@ export const DemoApp = () => {
       },
       getLayoutResults: () => layoutResultsRef.current,
       getExportResults: () => exportResultsRef.current,
+      getLastShareUrl: () => lastShareUrlRef.current,
     }
     return () => {
       delete window.__crowfootV2Viewer
@@ -157,6 +164,7 @@ export const DemoApp = () => {
         onEngineReady={handleEngineReady}
         onLayoutComplete={handleLayoutComplete}
         onExportComplete={handleExportComplete}
+        onShareLinkCopied={handleShareLinkCopied}
         onShellRender={handleShellRender}
       />
     </div>

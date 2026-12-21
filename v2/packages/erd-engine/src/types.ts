@@ -22,7 +22,10 @@ export type Box2D = {
 export type ErdColumnDiff =
   | { readonly kind: 'added' }
   | { readonly kind: 'removed' }
-  | { readonly kind: 'modified'; readonly changes: readonly ColumnFieldChange[] }
+  | {
+      readonly kind: 'modified'
+      readonly changes: readonly ColumnFieldChange[]
+    }
 
 export type ErdColumn = {
   readonly name: string
@@ -156,11 +159,52 @@ export type SelectionState =
   | { readonly kind: 'nodes'; readonly ids: ReadonlySet<string> }
   | { readonly kind: 'group'; readonly groupId: string }
 
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+
+export type ConnectingFrom = {
+  readonly sourceTableId: string
+  readonly sourceColumnName: string | null
+}
+
+export type ConnectingState =
+  | (ConnectingFrom & {
+      readonly cursorWorld: Point2D
+    })
+  | null
+
+export type GroupPreviewState = {
+  readonly tableIds: readonly string[]
+  readonly color?: TintColorKey
+  readonly label?: string
+} | null
+
 export type HitTarget =
+  | {
+      readonly kind: 'memo-handle'
+      readonly memoId: string
+      readonly handle: ResizeHandle
+    }
   | { readonly kind: 'group-header'; readonly groupId: string }
   | { readonly kind: 'memo'; readonly memoId: string }
-  | { readonly kind: 'table'; readonly tableId: string; readonly columnName: string | null }
+  | {
+      readonly kind: 'table'
+      readonly tableId: string
+      readonly columnName: string | null
+    }
   | { readonly kind: 'none' }
+
+export type ContextMenuEvent = {
+  readonly screen: Point2D
+  readonly world: Point2D
+  readonly target: HitTarget
+}
+
+export type ConnectionCompleteEvent = {
+  readonly sourceTableId: string
+  readonly sourceColumnName: string | null
+  readonly targetTableId: string
+  readonly targetColumnName: string | null
+}
 
 export type EngineStats = {
   readonly fps: number
@@ -179,10 +223,17 @@ export type EngineStats = {
 export type EngineSnapshot = {
   readonly zoom: number
   readonly lodTier: LodTier
+  readonly editMode: boolean
   readonly activeTableId: string | null
   readonly hoveredTableId: string | null
   readonly selectedTableIds: readonly string[]
+  readonly selectedMemoIds: readonly string[]
   readonly selectedGroupId: string | null
+  readonly editingMemoId: string | null
+  readonly connectingFrom: ConnectingFrom | null
+  readonly canUndo: boolean
+  readonly canRedo: boolean
+  readonly documentVersion: number
   readonly diffMode: DiffDisplayMode
   readonly hasDiff: boolean
   readonly diffSummary: ErdDiffState['summary']

@@ -1,9 +1,16 @@
 import { computeLabelCounterScale } from './camera.ts'
-import { GEOMETRY_CONSTANTS, resolveRelationEndpoints } from './geometry.ts'
+import {
+  GEOMETRY_CONSTANTS,
+  getColumnPortPosition,
+  resolveRelationEndpoints,
+  unionBoxes,
+} from './geometry.ts'
+import { getMemoHandleRects } from './interaction/memoHandles.ts'
 import { drawCrowfootMarker, type MarkerKind } from './markers.ts'
 import { DEFAULT_THEME, type ErdTheme, withAlpha } from './theme.ts'
 import type {
   Box2D,
+  ConnectingState,
   DiffDisplayMode,
   ErdCamera,
   ErdColumn,
@@ -12,6 +19,7 @@ import type {
   ErdRelation,
   ErdTable,
   GroupMetrics,
+  GroupPreviewState,
   LodTier,
   Point2D,
   PortEndpoints,
@@ -59,6 +67,10 @@ export type RenderSceneInput = {
   readonly activeTableId: string | null
   readonly selection: SelectionState
   readonly marqueeWorld: Box2D | null
+  readonly editMode?: boolean
+  readonly editingMemoId?: string | null
+  readonly groupPreview?: GroupPreviewState
+  readonly connecting?: ConnectingState
   readonly preferVectorTables: boolean
   readonly animationTimeMs: number
 }
@@ -289,7 +301,9 @@ export class Canvas2DRenderer {
       input.highlightedRelationIds.size > 0 ||
       input.highlightedTableIds.size > 0 ||
       input.selection.kind !== 'none' ||
-      input.marqueeWorld !== null
+      input.marqueeWorld !== null ||
+      input.groupPreview != null ||
+      input.connecting != null
 
     if (!hasHighlights) {
       ctx.restore()
@@ -298,6 +312,39 @@ export class Canvas2DRenderer {
 
     ctx.translate(camera.x, camera.y)
     ctx.scale(camera.zoom, camera.zoom)
+
+    // Group membership preview dashed box (when hovering "Add to Group" in SelectionHud)
+    if (input.groupPreview && input.groupPreview.tableIds.length > 0) {
+      const boxes: Box2D[] = []
+      for (const id of input.groupPreview.tableIds) {
+        const m = input.tableMetricsById.get(id)
+        if (m) boxes.push(m.box)
+      }
+      const union = unionBoxes(boxes)
+      if (union) {
+        const pad = GEOMETRY_CONSTANTS.GROUP_PADDING
+        const tintHex = input.groupPreview.color
+          ? this.theme.tints[input.groupPreview.color]
+          : this.theme.tableBorderSelected
+        const px = union.x - pad
+        const py = union.y - pad
+        const pw = union.width + pad * 2
+        const ph = union.height + pad * 2
+
+        ctx.save()
+        ctx.fillStyle = withAlpha(tintHex, 0.14)
+        ctx.strokeStyle = tintHex
+        ctx.lineWidth = 2 / Math.max(0.3, camera.zoom)
+        ctx.setLineDash([
+          8 / Math.max(0.3, camera.zoom),
+          5 / Math.max(0.3, camera.zoom),
+        ])
+        traceRoundedRect(ctx, px, py, pw, ph, 12)
+        ctx.fill()
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
 
     // Highlighted 1-hop edges + animated Canvas particles
     if (lodTier !== 'group-only' && input.highlightedRelationIds.size > 0) {
@@ -327,16 +374,119 @@ export class Canvas2DRenderer {
           : metrics.box
 
       ctx.save()
-      const strokeWidth = (isActive || isSelected ? 2.5 : 1.75) / Math.min(1, camera.zoom * 1.4)
+      const strokeWidth =
+        (isActive || isSelected ? 2.5 : 1.75) / Math.min(1, camera.zoom * 1.4)
       ctx.lineWidth = strokeWidth
       ctx.strokeStyle = isSelected
         ? this.theme.tableBorderSelected
         : isActive
           ? this.theme.tableBorderActive
           : this.theme.tableBorderHighlight
-      traceRoundedRect(ctx, box.x - 1, box.y - 1, box.width + 2, box.height + 2, 8)
+      traceRoundedRect(
+        ctx,
+        box.x - 1,
+        box.y - 1,
+        box.width + 2,
+        box.height + 2,
+        8,
+      )
       ctx.stroke()
       ctx.restore()
+    }
+
+    // Selected memo outline + 8-direction resize handles in edit mode
+    if (input.selection.kind === 'nodes') {
+      for (const memo of input.memos) {
+        if (!input.selection.ids.has(memo.id)) continue
+        ctx.save()
+        const sw = 2 / Math.min(1, Math.max(0.25, camera.zoom))
+        ctx.strokeStyle = this.theme.tableBorderSelected
+        ctx.lineWidth = sw
+        traceRoundedRect(
+          ctx,
+          memo.x - 1,
+          memo.y - 1,
+          memo.width + 2,
+          memo.height + 2,
+          9,
+        )
+        ctx.stroke()
+
+        if (input.editMode) {
+          const handles = getMemoHandleRects(memo, camera.zoom)
+          ctx.fillStyle = '#f8fafc'
+          ctx.strokeStyle = this.theme.tableBorderSelected
+          ctx.lineWidth = 1.5 / Math.max(0.25, camera.zoom)
+          for (const h of handles) {
+            ctx.fillRect(h.box.x, h.box.y, h.box.width, h.box.height)
+            ctx.strokeRect(h.box.x, h.box.y, h.box.width, h.box.height)
+          }
+        }
+        ctx.restore()
+      }
+    }
+
+    // Interactive FK connection preview curve
+    if (input.connecting) {
+      const srcMetrics = input.tableMetricsById.get(
+        input.connecting.sourceTableId,
+      )
+      if (srcMetrics) {
+        const srcCenterX = srcMetrics.box.x + srcMetrics.box.width * 0.5
+        const side: 'left' | 'right' =
+          input.connecting.cursorWorld.x >= srcCenterX ? 'right' : 'left'
+        const startPt = input.connecting.sourceColumnName
+          ? getColumnPortPosition(
+              srcMetrics,
+              input.connecting.sourceColumnName,
+              side,
+              lodTier === 'table-name',
+            )
+          : {
+              x:
+                side === 'right'
+                  ? srcMetrics.box.x + srcMetrics.box.width
+                  : srcMetrics.box.x,
+              y: srcMetrics.box.y + srcMetrics.headerHeight * 0.5,
+            }
+        const endPt = input.connecting.cursorWorld
+        const dir = side === 'right' ? 1 : -1
+        const ctrl = Math.max(
+          48,
+          Math.min(180, Math.abs(endPt.x - startPt.x) * 0.45),
+        )
+
+        ctx.save()
+        ctx.strokeStyle = this.theme.tableBorderSelected
+        ctx.lineWidth = 2 / Math.max(0.4, camera.zoom)
+        ctx.setLineDash([
+          6 / Math.max(0.4, camera.zoom),
+          4 / Math.max(0.4, camera.zoom),
+        ])
+        ctx.beginPath()
+        ctx.moveTo(startPt.x, startPt.y)
+        ctx.bezierCurveTo(
+          startPt.x + dir * ctrl,
+          startPt.y,
+          endPt.x - dir * ctrl,
+          endPt.y,
+          endPt.x,
+          endPt.y,
+        )
+        ctx.stroke()
+        ctx.setLineDash([])
+        ctx.fillStyle = this.theme.tableBorderSelected
+        ctx.beginPath()
+        ctx.arc(
+          endPt.x,
+          endPt.y,
+          4.5 / Math.max(0.4, camera.zoom),
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+        ctx.restore()
+      }
     }
 
     // Marquee partial selection box
@@ -396,11 +546,19 @@ export class Canvas2DRenderer {
       if (!isGroupOnly) {
         ctx.fillStyle = withAlpha(tintHex, isSelected ? 0.14 : 0.06)
         ctx.strokeStyle = isSelected ? tintHex : withAlpha(tintHex, 0.55)
-        ctx.lineWidth = (isSelected ? 2 : 1.25) / Math.max(0.35, input.camera.zoom)
+        ctx.lineWidth =
+          (isSelected ? 2 : 1.25) / Math.max(0.35, input.camera.zoom)
         if (!isSelected) {
           ctx.setLineDash([8, 6])
         }
-        traceRoundedRect(ctx, gm.box.x, gm.box.y, gm.box.width, gm.box.height, 10)
+        traceRoundedRect(
+          ctx,
+          gm.box.x,
+          gm.box.y,
+          gm.box.width,
+          gm.box.height,
+          10,
+        )
         ctx.fill()
         ctx.stroke()
       } else {
@@ -408,7 +566,14 @@ export class Canvas2DRenderer {
         ctx.fillStyle = withAlpha(tintHex, 0.08)
         ctx.strokeStyle = withAlpha(tintHex, 0.35)
         ctx.lineWidth = 1.5 / Math.max(0.12, input.camera.zoom)
-        traceRoundedRect(ctx, gm.box.x, gm.box.y, gm.box.width, gm.box.height, 14)
+        traceRoundedRect(
+          ctx,
+          gm.box.x,
+          gm.box.y,
+          gm.box.width,
+          gm.box.height,
+          14,
+        )
         ctx.fill()
         ctx.stroke()
       }
@@ -467,7 +632,11 @@ export class Canvas2DRenderer {
       if (diffLabel) {
         const titleW = ctx.measureText(title).width
         ctx.fillStyle = isSelected ? '#0f1115' : this.theme.diffModified
-        ctx.fillText(diffLabel, pillX + padX + titleW, pillY + pillH * 0.5 + 0.5)
+        ctx.fillText(
+          diffLabel,
+          pillX + padX + titleW,
+          pillY + pillH * 0.5 + 0.5,
+        )
       }
       ctx.restore()
     }
@@ -524,13 +693,18 @@ export class Canvas2DRenderer {
     const baseLineWidth = highlightedOnly ? 2 : 1.15
 
     const defaultCurves: CachedEdgePath[] = []
-    const styledCurves: { readonly edge: CachedEdgePath; readonly color: string; readonly dashed: boolean }[] = []
+    const styledCurves: {
+      readonly edge: CachedEdgePath
+      readonly color: string
+      readonly dashed: boolean
+    }[] = []
 
     for (const relation of input.visibleRelations) {
       const isHighlighted = input.highlightedRelationIds.has(relation.id)
       if (highlightedOnly && !isHighlighted) continue
       if (!highlightedOnly && isHighlighted) continue
-      if (input.diffMode === 'off' && relation.diff?.kind === 'removed') continue
+      if (input.diffMode === 'off' && relation.diff?.kind === 'removed')
+        continue
 
       const sourceMetrics = input.tableMetricsById.get(relation.sourceTable)
       const targetMetrics = input.tableMetricsById.get(relation.targetTable)
@@ -603,13 +777,22 @@ export class Canvas2DRenderer {
       }
       ctx.setLineDash([])
       if (drawMarkers) {
-        this.drawEdgeMarkers(ctx, item.edge, item.color, highlightedOnly ? 1.8 : 1.35)
+        this.drawEdgeMarkers(
+          ctx,
+          item.edge,
+          item.color,
+          highlightedOnly ? 1.8 : 1.35,
+        )
       }
       ctx.restore()
     }
 
     // Canvas particles on highlighted edges (capped for huge hub tables to stay 60fps)
-    if (highlightedOnly && styledCurves.length > 0 && styledCurves.length <= 45) {
+    if (
+      highlightedOnly &&
+      styledCurves.length > 0 &&
+      styledCurves.length <= 45
+    ) {
       const particleCount = styledCurves.length > 20 ? 2 : 3
       const phase = (input.animationTimeMs % 3200) / 3200
       ctx.save()
@@ -659,7 +842,10 @@ export class Canvas2DRenderer {
   private getCollapsedTableBox(metrics: TableMetrics, zoom: number): Box2D {
     const scale = computeLabelCounterScale(zoom)
     const height = Math.round(GEOMETRY_CONSTANTS.HEADER_HEIGHT * scale * 0.88)
-    const width = Math.max(metrics.box.width, Math.round(metrics.box.width * Math.min(1.45, scale * 0.65)))
+    const width = Math.max(
+      metrics.box.width,
+      Math.round(metrics.box.width * Math.min(1.45, scale * 0.65)),
+    )
     return {
       x: metrics.box.x,
       y: metrics.box.y,
@@ -715,11 +901,7 @@ export class Canvas2DRenderer {
     const scale = Math.min(2, Math.max(1, dpr))
     const diffKey = diffMode === 'off' ? 'off' : 'on'
     const existing = this.tableBitmapCache.get(table.id)
-    if (
-      existing &&
-      existing.scale === scale &&
-      existing.diffKey === diffKey
-    ) {
+    if (existing && existing.scale === scale && existing.diffKey === diffKey) {
       return existing
     }
 
@@ -732,7 +914,14 @@ export class Canvas2DRenderer {
     const bctx = bitmap.getContext('2d')
     if (!bctx) return null
 
-    bctx.setTransform(scale, 0, 0, scale, (pad - metrics.box.x) * scale, (pad - metrics.box.y) * scale)
+    bctx.setTransform(
+      scale,
+      0,
+      0,
+      scale,
+      (pad - metrics.box.x) * scale,
+      (pad - metrics.box.y) * scale,
+    )
     this.drawFullTableCard(bctx, table, metrics, diffMode)
 
     const entry: TableCacheEntry = { bitmap, scale, diffKey }
@@ -757,9 +946,7 @@ export class Canvas2DRenderer {
       ctx.globalAlpha = 0.72
     }
 
-    ctx.fillStyle = tint
-      ? withAlpha(tint, 0.22)
-      : this.theme.tableHeaderBg
+    ctx.fillStyle = tint ? withAlpha(tint, 0.22) : this.theme.tableHeaderBg
     ctx.strokeStyle =
       diff?.kind === 'added'
         ? this.theme.diffAdded
@@ -767,7 +954,7 @@ export class Canvas2DRenderer {
           ? this.theme.diffRemoved
           : diff?.kind === 'modified'
             ? this.theme.diffModified
-            : tint ?? this.theme.tableBorder
+            : (tint ?? this.theme.tableBorder)
     ctx.lineWidth = (diff ? 2 : 1.2) * Math.max(1, scale * 0.6)
     if (diff?.kind === 'removed') {
       ctx.setLineDash([6 * scale, 4 * scale])
@@ -786,11 +973,16 @@ export class Canvas2DRenderer {
 
     const padX = Math.round(10 * scale * 0.7)
     const badgeSpace = diff ? fontSize * 1.6 : 0
-    const label = truncateText(ctx, table.name, box.width - padX * 2 - badgeSpace)
+    const label = truncateText(
+      ctx,
+      table.name,
+      box.width - padX * 2 - badgeSpace,
+    )
     ctx.fillText(label, box.x + padX, box.y + box.height * 0.5 + 0.5)
 
     if (diff) {
-      const symbol = diff.kind === 'added' ? '+' : diff.kind === 'removed' ? '−' : '~'
+      const symbol =
+        diff.kind === 'added' ? '+' : diff.kind === 'removed' ? '−' : '~'
       ctx.fillStyle =
         diff.kind === 'added'
           ? this.theme.diffAdded
@@ -798,7 +990,11 @@ export class Canvas2DRenderer {
             ? this.theme.diffRemoved
             : this.theme.diffModified
       ctx.textAlign = 'right'
-      ctx.fillText(symbol, box.x + box.width - padX, box.y + box.height * 0.5 + 0.5)
+      ctx.fillText(
+        symbol,
+        box.x + box.width - padX,
+        box.y + box.height * 0.5 + 0.5,
+      )
     }
 
     ctx.restore()
@@ -860,7 +1056,10 @@ export class Canvas2DRenderer {
     const title = truncateText(
       ctx,
       table.name,
-      width - (nameX - x) - GEOMETRY_CONSTANTS.HORIZONTAL_PADDING - badgeReserve,
+      width -
+        (nameX - x) -
+        GEOMETRY_CONSTANTS.HORIZONTAL_PADDING -
+        badgeReserve,
     )
     ctx.fillText(title, nameX, y + headerH * 0.5 + 0.5)
 
@@ -997,6 +1196,11 @@ export class Canvas2DRenderer {
       ctx.strokeStyle = tint ? withAlpha(tint, 0.65) : this.theme.memoBorder
       ctx.lineWidth = 1.25
       ctx.stroke()
+
+      if (memo.id === input.editingMemoId) {
+        ctx.restore()
+        continue
+      }
 
       ctx.clip()
       ctx.font = `400 ${memo.fontSize}px ${this.theme.fontSans}`

@@ -17,10 +17,17 @@ const createMockEngine = (initial: Partial<EngineSnapshot> = {}) => {
   let snapshot: EngineSnapshot = {
     zoom: 1,
     lodTier: 'full',
+    editMode: false,
     activeTableId: null,
     hoveredTableId: null,
     selectedTableIds: [],
+    selectedMemoIds: [],
     selectedGroupId: null,
+    editingMemoId: null,
+    connectingFrom: null,
+    canUndo: false,
+    canRedo: false,
+    documentVersion: 0,
     diffMode: 'overlay',
     hasDiff: true,
     diffSummary: {

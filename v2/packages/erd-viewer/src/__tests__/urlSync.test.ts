@@ -126,4 +126,78 @@ describe('urlSync', () => {
 
     vi.useRealTimers()
   })
+
+  it('round-trips M3 edit state (?edit=1, ?positions, ?colors, ?groups, ?memos, ?schemaedits)', () => {
+    const editState: ViewerUrlState = {
+      active: 'orders',
+      show: 'ALL_FIELDS',
+      hidden: [],
+      showGroups: true,
+      diff: 'overlay',
+      focus: null,
+      edit: true,
+      positions: { users: { x: 120, y: 340 }, orders: { x: 640, y: 120 } },
+      colors: { users: 'teal', orders: 'violet' },
+      groups: [
+        {
+          id: 'g1',
+          name: 'Core 한글',
+          tableNames: ['users', 'orders'],
+          color: 'sky',
+        },
+      ],
+      memos: [
+        {
+          id: 'm1',
+          text: '메모 테스트\nLine 2',
+          x: 50,
+          y: 60,
+          width: 240,
+          height: 140,
+          fontSize: 14,
+          color: 'gold',
+        },
+      ],
+      schemaEdits: {
+        tables: {
+          orders: {
+            comment: 'Edited order table',
+            columns: [
+              {
+                name: 'id',
+                type: 'uuid',
+                notNull: true,
+                isPrimaryKey: true,
+                isForeignKey: false,
+                defaultValue: null,
+                comment: null,
+              },
+            ],
+          },
+        },
+        addedRelations: [],
+        removedRelationIds: ['old.id->orders.old_id'],
+      },
+    }
+
+    const encoded = serializeViewerUrlState(editState, {
+      existingSearch: '?preset=300',
+      hasDiff: true,
+    })
+
+    expect(encoded).toContain('edit=1')
+    expect(encoded).toContain('positions=')
+    expect(encoded).toContain('colors=')
+    expect(encoded).toContain('groups=')
+    expect(encoded).toContain('memos=')
+    expect(encoded).toContain('schemaedits=')
+
+    const decoded = parseViewerUrlState(encoded)
+    expect(decoded.edit).toBe(true)
+    expect(decoded.positions).toEqual(editState.positions)
+    expect(decoded.colors).toEqual(editState.colors)
+    expect(decoded.groups).toEqual(editState.groups)
+    expect(decoded.memos).toEqual(editState.memos)
+    expect(decoded.schemaEdits).toEqual(editState.schemaEdits)
+  })
 })
