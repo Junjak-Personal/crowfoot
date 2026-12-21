@@ -1,11 +1,11 @@
-import { parseJsonSchema } from './json.ts'
-import { parsePostgresSchema } from './postgres.ts'
-import { parseTblsSchema } from './tbls.ts'
+import { parseJsonSchema } from './json/index.ts'
+import { parsePostgresSchema } from './postgres/index.ts'
+import { parseTblsSchema } from './tbls/index.ts'
 import type { InputFormat, ParseOptions, ParseResult } from './types.ts'
 
-export * from './json.ts'
-export * from './postgres.ts'
-export * from './tbls.ts'
+export * from './json/index.ts'
+export * from './postgres/index.ts'
+export * from './tbls/index.ts'
 export * from './types.ts'
 
 export const parseSchema = async (

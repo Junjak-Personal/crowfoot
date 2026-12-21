@@ -1,8 +1,11 @@
-import { createEmptySchema, validateSchema } from '../ir/validation.ts'
-import type { FormatParser, ParseResult } from './types.ts'
+import { createEmptySchema, validateSchema } from '../../ir/validation.ts'
+import type { FormatParser, ParseResult } from '../types.ts'
 
+/**
+ * Clean-room JSON schema loader supporting both v1 and v2 `schema.json` documents.
+ */
 export const parseJsonSchema: FormatParser = async (
-  input,
+  input: string,
   options,
 ): Promise<ParseResult> => {
   let parsed: unknown
