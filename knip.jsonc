@@ -7,6 +7,8 @@
 
   // Files to ignore when analyzing
   "ignore": [
+    // - Isolated v2 Clean-room workspace (has its own package/test/typecheck boundary)
+    "v2/**",
     // - Newly added enum schema definitions (will be used in future implementations)
     "frontend/packages/schema/src/schema/schema.ts",
     "frontend/packages/schema/src/schema/index.ts",

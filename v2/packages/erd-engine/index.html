@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>crowfoot v2.0 — Canvas2D Engine PoC (M0)</title>
+    <link rel="stylesheet" href="./demo/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <strong>crowfoot v2.0</strong>
+        <span class="badge">Clean-room Canvas2D PoC</span>
+      </div>
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Dataset size">
+          <button id="btn-150" type="button" class="active">150 Tables</button>
+          <button id="btn-300" type="button">300 Tables</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Diff mode">
+          <button id="diff-off" type="button">Diff Off</button>
+          <button id="diff-overlay" type="button" class="active">Diff Overlay</button>
+          <button id="diff-only" type="button">Changed Only</button>
+        </div>
+        <button id="btn-fit" type="button">Fit View</button>
+        <button id="btn-zoom-in" type="button">+</button>
+        <button id="btn-zoom-out" type="button">−</button>
+        <button id="btn-export-view" type="button">PNG View</button>
+        <button id="btn-export-whole" type="button" class="accent">PNG Whole</button>
+      </div>
+    </header>
+
+    <main id="canvas-host" class="canvas-host"></main>
+
+    <aside class="hud" aria-live="polite">
+      <div class="hud-row"><span>FPS</span><strong id="hud-fps">60</strong></div>
+      <div class="hud-row"><span>Frame</span><strong id="hud-frame">0.0 ms</strong></div>
+      <div class="hud-row"><span>LOD Tier</span><strong id="hud-lod">full</strong></div>
+      <div class="hud-row"><span>Zoom</span><strong id="hud-zoom">100%</strong></div>
+      <div class="hud-row"><span>Visible Tables</span><strong id="hud-tables">0 / 0</strong></div>
+      <div class="hud-row"><span>Visible FKs</span><strong id="hud-rels">0 / 0</strong></div>
+      <div class="hud-row"><span>Hover</span><strong id="hud-hover">—</strong></div>
+      <div class="hud-row"><span>Diff</span><strong id="hud-diff">—</strong></div>
+      <div class="hud-hint">Drag canvas to pan · Wheel to zoom · Shift+Drag for marquee · Click/Drag table</div>
+    </aside>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script type="module" src="./demo/main.ts"></script>
+  </body>
+</html>
