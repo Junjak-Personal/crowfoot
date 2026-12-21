@@ -3,8 +3,8 @@
   "concurrency": "15",
   "tasks": {
     "build": {
-      "dependsOn": ["^build", "gen"],
-      "outputs": ["dist", "dist-cli"],
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "dist-demo/**"],
       "env": [],
       "outputLogs": "errors-only"
     },
@@ -12,29 +12,13 @@
       "cache": false,
       "persistent": true
     },
-    "crowfoot#dev": {
-      "dependsOn": ["build"],
-      "cache": false,
-      "persistent": true
-    },
-    "gen": {
-      "dependsOn": ["^gen"],
-      "outputLogs": "errors-only"
-    },
-    "@crowfoot/schema#gen": {
-      "dependsOn": ["^gen"],
-      "outputs": ["src/parser/tbls/schema.generated.ts"],
-      "outputLogs": "errors-only"
-    },
-    "lint": {
-      "dependsOn": ["gen", "^build", "^lint"],
-      "outputLogs": "errors-only"
-    },
-    "fmt": {
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": [],
       "outputLogs": "errors-only"
     },
     "test": {
-      "dependsOn": ["^build", "gen"],
+      "dependsOn": ["^build"],
       "outputs": []
     }
   }

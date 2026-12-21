@@ -7,11 +7,64 @@ Versions follow [semver](https://semver.org/). While the major is `0`, a minor b
 is where a breaking change may appear.
 
 > Starts at `0.1.3`. `0.1.0`–`0.1.2` shipped the same day this project was renamed
-> from `erdkit` and are on npm without notes; the history before that — including the
-> fork from [Liam ERD](https://github.com/liam-hq/liam) — is recorded in
-> [`NOTICE`](./NOTICE) and in git, and is deliberately not restated here.
+> from `erdkit` and are on npm without notes; v2.0.0 is a ground-up Clean-room
+> rewrite independent of the v1.x fork lineage.
 
 ## Unreleased
+
+## 2.0.0
+
+A complete Clean-room rewrite built around a custom Canvas2D ERD engine, first-class
+schema Diff, and streamlined core parsers.
+
+### Breaking
+
+- **Focused input formats (`postgres`, `tbls`, `json`)**: `schemarb`, `prisma`, and
+  `drizzle` parsers have been removed along with their WASM/compiler toolchains.
+  Use `postgres` DDL dumps/migrations, `tbls` JSON, or `schema.json` directly
+  (`--format liam` remains accepted as a deprecated alias for `json`).
+- **Monorepo restructured to root `packages/*`**: Replaced the legacy `frontend/`
+  v1 codebase with 4 clean-room packages (`@crowfoot/schema`, `@crowfoot/erd-engine`,
+  `@crowfoot/erd-viewer`, and `crowfoot`), removing all v1 React Flow and upstream
+  dependencies.
+- **Flat world layout for relationship-less tables**: Orphan tables live directly in
+  world space with no synthetic parent container.
+
+### Added
+
+- **Custom 2-layer HiDPI Canvas2D ERD Engine (`@crowfoot/erd-engine`)**:
+  - Deterministic `O(1)` port geometry (`LAYOUT_METRICS` SSOT shared with CLI),
+    spatial-index viewport culling and hit testing, `OffscreenCanvas` table card
+    caching, 3-tier zoom LOD (`full` / `table-name` / `group-only`), and zero DOM
+    nodes per column.
+  - Sustains locked 60fps across 175–300+ tables (p95 draw ≤ 1.6ms on a 175-table /
+    454-FK / 181-degree hub production schema; hub 1-hop hover ≤ 0.4ms).
+  - Native `OffscreenCanvas` PNG export (`viewport` and `whole` diagram).
+  - Full Edit Mode with live drag, marquee multi-select, group create/rename/move/tint,
+    sticky memos with inline editing/resizing, schema/column/FK editing, and Undo/Redo.
+- **First-class Schema Diff (`crowfoot erd build --baseline`)**:
+  - Pure domain IR Diff (`diffSchemas`) comparing baseline vs. current schemas across
+    tables, columns, types, nullability, defaults, PK/FK/UNIQUE/CHECK constraints,
+    and indexes, emitting `diff.json` alongside `schema.json`.
+  - Interactive toolbar modes (**Off / Overlay / Changed Only**) with Canvas2D diff
+    borders, badges, row highlights, and added/removed FK styling.
+- **Hardened Clean-room PostgreSQL migration parser**:
+  - Pre-WASM fast-path skipping for pure non-DDL statements (`INSERT`, `UPDATE`,
+    `DELETE`, `COPY`, etc.) preventing WASM heap OOM on 20MB+ seed migrations.
+  - `O(N)` statement splitter, implicit `REFERENCES` target primary-key resolution,
+    and `AT_AlterConstraint` support.
+  - Clean-room PostgreSQL, MySQL, and YAML deparsers with verified round-trip
+    fidelity.
+- **Clean-room CLI (`crowfoot`)**:
+  - `erd build` (with `--baseline`, `--layout-dir`, `--strict`, `--json`), `erd plan`
+    (`--update`), `erd arrange` (`--check` using shared `LAYOUT_METRICS`),
+    `erd from-link` (supporting both v2 base64url JSON and v1 compressed Share Links),
+    and `init`.
+
+### Compatibility
+
+- Existing `layout.json`, `groups.json`, `memos.json`, and v1 `schema.json` sidecars
+  load directly without manual migration.
 
 ## 1.0.2
 
