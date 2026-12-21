@@ -1,0 +1,40 @@
+{
+  "name": "@crowfoot-v2/cli",
+  "private": true,
+  "version": "2.0.0-alpha.0",
+  "type": "module",
+  "bin": {
+    "crowfoot": "dist-cli/bin/cli.js"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@crowfoot-v2/erd-engine": "workspace:*",
+    "@crowfoot-v2/erd-viewer": "workspace:*",
+    "@crowfoot-v2/schema": "workspace:*",
+    "commander": "13.1.0",
+    "elkjs": "0.10.0",
+    "pg-query-emscripten": "5.1.0",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.11",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@vitejs/plugin-react": "4.6.0",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "vitest": "3.2.4"
+  },
+  "scripts": {
+    "build": "pnpm run build:site && pnpm run build:bin",
+    "build:site": "vite build",
+    "build:bin": "node scripts/build-cli.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e:site": "node scripts/e2e-static-site.mjs"
+  }
+}
