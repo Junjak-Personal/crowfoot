@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { serializeViewerUrlState } from '@crowfoot-v2/erd-viewer'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   encodeCompressedQueryParam,
@@ -104,6 +105,94 @@ describe('crowfoot erd from-link', () => {
     const human = formatFromLinkReportHuman(report)
     expect(human).toContain('layout.json: 2 positions, 1 colors updated')
     expect(human).toContain('?schemaedits=')
+  })
+
+  it('round-trips a real v2 erd-viewer Share Link from serializeViewerUrlState with 100% fidelity', () => {
+    const outDir = makeTempDir()
+    writeFileSync(
+      join(outDir, 'layout.json'),
+      JSON.stringify({
+        untouched: { x: 800, y: 900, color: 'steel' },
+      }),
+    )
+
+    const search = serializeViewerUrlState(
+      {
+        active: 'users',
+        show: 'ALL_FIELDS',
+        hidden: [],
+        showGroups: true,
+        diff: 'overlay',
+        focus: null,
+        edit: true,
+        positions: {
+          users: { x: 42, y: 84 },
+          orders: { x: -120, y: 310 },
+        },
+        colors: {
+          users: 'sky',
+          orders: 'rose',
+        },
+        groups: [
+          { id: 'grp-1', name: 'Commerce', tableNames: ['users', 'orders'], color: 'teal' },
+        ],
+        memos: [
+          {
+            id: 'memo-1',
+            text: 'Check FK cascade',
+            x: 150,
+            y: 220,
+            width: 240,
+            height: 110,
+            fontSize: 14,
+            color: 'gold',
+          },
+        ],
+        schemaEdits: {
+          tables: { users: { comment: 'Updated comment' } },
+          addedRelations: [],
+          removedRelationIds: [],
+        },
+      },
+      { hasDiff: true },
+    )
+
+    const shareUrl = `https://erd.example.com/v2/${search}`
+    const report = runFromLinkCommand({ url: shareUrl, outputDir: outDir })
+
+    expect(report.writtenFiles).toEqual(['layout.json', 'groups.json', 'memos.json'])
+    expect(report.positionsUpdated).toBe(2)
+    expect(report.colorsUpdated).toBe(2)
+    expect(report.groupsCount).toBe(1)
+    expect(report.memosCount).toBe(1)
+    expect(report.hasSchemaEdits).toBe(true)
+
+    const layout = JSON.parse(readFileSync(join(outDir, 'layout.json'), 'utf8')) as Record<
+      string,
+      { x: number; y: number; color?: string }
+    >
+    expect(layout.users).toEqual({ x: 42, y: 84, color: 'sky' })
+    expect(layout.orders).toEqual({ x: -120, y: 310, color: 'rose' })
+    expect(layout.untouched).toEqual({ x: 800, y: 900, color: 'steel' })
+
+    const groups = JSON.parse(readFileSync(join(outDir, 'groups.json'), 'utf8')) as {
+      id: string
+      name: string
+      tableNames: string[]
+      color?: string
+    }[]
+    expect(groups).toEqual([
+      { id: 'grp-1', name: 'Commerce', tableNames: ['users', 'orders'], color: 'teal' },
+    ])
+
+    const memos = JSON.parse(readFileSync(join(outDir, 'memos.json'), 'utf8')) as {
+      id: string
+      text: string
+      x: number
+      y: number
+    }[]
+    expect(memos[0]?.id).toBe('memo-1')
+    expect(memos[0]?.text).toBe('Check FK cascade')
   })
 
   it('rejects invalid URLs and links without recognized sidecar parameters', () => {

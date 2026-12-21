@@ -486,12 +486,59 @@ DROP TABLE public.feedback_survey;
           visibleTables: engine.getSnapshot().stats.visibleTables,
         });
       }
+
+      // Edit Mode E2E: toggle Edit Mode -> move table -> Undo -> Redo -> add Memo -> Copy Share Link
+      document.querySelector('[data-testid="cf-toggle-edit-mode"]')?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const editModeOn = engine.getSnapshot().editMode;
+
+      const beforeDoc = engine.getDocument();
+      const targetTable = beforeDoc.tables.find((t) => t.id === 'words') ?? beforeDoc.tables[0];
+      const origX = Math.round(targetTable.x);
+      const origY = Math.round(targetTable.y);
+      const movedX = origX + 180;
+      const movedY = origY + 95;
+      engine.applyTablePositions({ [targetTable.id]: { x: movedX, y: movedY } }, { fit: false, recordHistory: true });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const canUndoAfterMove = engine.getSnapshot().canUndo;
+      document.querySelector('[data-testid="cf-undo"]')?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const afterUndo = engine.getDocument().tables.find((t) => t.id === targetTable.id);
+      const undoRestored = Math.round(afterUndo.x) === origX && Math.round(afterUndo.y) === origY;
+
+      document.querySelector('[data-testid="cf-redo"]')?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const afterRedo = engine.getDocument().tables.find((t) => t.id === targetTable.id);
+      const redoReapplied = Math.round(afterRedo.x) === movedX && Math.round(afterRedo.y) === movedY;
+
+      const memosBefore = engine.getDocument().memos.length;
+      document.querySelector('[data-testid="cf-add-memo-btn"]')?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const memosAfter = engine.getDocument().memos.length;
+
+      document.querySelector('[data-testid="cf-copy-share-link"]')?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const shareUrl = window.location.href;
+
       return {
         tableCount: site.getTableCount(),
         hasDiff: site.hasDiff(),
         hasControls,
         badgeText,
         modes,
+        edit: {
+          editModeOn,
+          movedTableId: targetTable.id,
+          movedX,
+          movedY,
+          canUndoAfterMove,
+          undoRestored,
+          redoReapplied,
+          memosBefore,
+          memosAfter,
+          shareUrl,
+        },
       };
     })()`)
 
@@ -501,10 +548,36 @@ DROP TABLE public.feedback_survey;
     for (const m of demoCheck.modes) {
       assert(m.actual === m.expected, `Diff mode toggle mismatch: expected ${m.expected}, got ${m.actual}`)
     }
+    assert(demoCheck.edit.editModeOn === true, 'Edit mode toggle did not activate')
+    assert(demoCheck.edit.canUndoAfterMove === true, 'canUndo should be true after moving table')
+    assert(demoCheck.edit.undoRestored === true, 'Undo did not restore table position')
+    assert(demoCheck.edit.redoReapplied === true, 'Redo did not reapply table position')
+    assert(demoCheck.edit.memosAfter === demoCheck.edit.memosBefore + 1, 'Add memo did not increment memo count')
+    assert(demoCheck.edit.shareUrl.includes('positions='), `Share URL missing positions param: ${demoCheck.edit.shareUrl}`)
+
+    // Cross-package E2E round-trip: Chrome Copy Share Link -> CLI `erd from-link`
+    const extractedDir = join(workDir, 'from-link-extracted')
+    const fromLinkReport = runCliJson([
+      'erd',
+      'from-link',
+      demoCheck.edit.shareUrl,
+      '--output-dir',
+      extractedDir,
+      '--json',
+    ])
+    assert(fromLinkReport.positionsUpdated >= 1, `from-link did not update positions: ${JSON.stringify(fromLinkReport)}`)
+    assert(fromLinkReport.memosCount === demoCheck.edit.memosAfter, `from-link memosCount mismatch: expected ${demoCheck.edit.memosAfter}, got ${fromLinkReport.memosCount}`)
+    const extractedLayout = JSON.parse(readFileSync(join(extractedDir, 'layout.json'), 'utf8'))
+    assert(
+      extractedLayout[demoCheck.edit.movedTableId]?.x === demoCheck.edit.movedX &&
+        extractedLayout[demoCheck.edit.movedTableId]?.y === demoCheck.edit.movedY,
+      `from-link extracted position mismatch for ${demoCheck.edit.movedTableId}`,
+    )
+
     assert(consoleErrors.length === 0, `Demo site console errors: ${consoleErrors.join('; ')}`)
     assert(pageExceptions.length === 0, `Demo site page exceptions: ${pageExceptions.join('; ')}`)
 
-    // --- Verify Scenario 2 (300 tables) in Chrome ---
+    // --- Verify Scenario 2 (300 tables: pan/zoom + Edit Mode live drag) in Chrome ---
     await cdp.send('Page.navigate', { url: srv300.url })
     const load300Ms = await waitReady()
 
@@ -529,16 +602,37 @@ DROP TABLE public.feedback_survey;
         drawSamples.push(engine.getStats().lastFrameMs);
         prev = now;
       }
+
+      // Edit Mode live drag benchmark on 300 tables
+      engine.setEditMode(true);
+      const t0 = engine.getDocument().tables[0];
+      const dragDrawSamples = [];
+      for (let i = 0; i < 30; i++) {
+        engine.applyTablePositions(
+          { [t0.id]: { x: t0.x + i * 6, y: t0.y + i * 4 } },
+          { fit: false, recordHistory: false },
+        );
+        await new Promise((r) => requestAnimationFrame(r));
+        dragDrawSamples.push(engine.getStats().lastFrameMs);
+      }
+
       const sortedDraw = [...drawSamples].sort((a, b) => a - b);
       const avgDraw = drawSamples.reduce((a, b) => a + b, 0) / drawSamples.length;
       const p95Draw = sortedDraw[Math.min(sortedDraw.length - 1, Math.floor(sortedDraw.length * 0.95))];
       const avgRaf = rafSamples.reduce((a, b) => a + b, 0) / rafSamples.length;
+
+      const sortedDrag = [...dragDrawSamples].sort((a, b) => a - b);
+      const avgDrag = dragDrawSamples.reduce((a, b) => a + b, 0) / dragDrawSamples.length;
+      const p95Drag = sortedDrag[Math.min(sortedDrag.length - 1, Math.floor(sortedDrag.length * 0.95))];
+
       return {
         tableCount: site.getTableCount(),
         hasDiff: site.hasDiff(),
         avgDrawMs: Number(avgDraw.toFixed(2)),
         p95DrawMs: Number(p95Draw.toFixed(2)),
         avgRafMs: Number(avgRaf.toFixed(2)),
+        dragAvgDrawMs: Number(avgDrag.toFixed(2)),
+        dragP95DrawMs: Number(p95Drag.toFixed(2)),
       };
     })()`)
 
@@ -548,13 +642,24 @@ DROP TABLE public.feedback_survey;
     assert(pageExceptions.length === 0, `300-table site page exceptions: ${pageExceptions.join('; ')}`)
 
     const summary = {
-      scenario1_demo_diff: {
+      scenario1_demo_diff_and_edit: {
         cliBuildMs: demoBuildMs,
         chromeLoadMs: demoLoadMs,
         tables: demoCheck.tableCount,
         diffSummary: demoBuild.diffSummary,
         diffBadgeText: demoCheck.badgeText,
         diffModesVerified: demoCheck.modes,
+        editVerified: {
+          editModeOn: demoCheck.edit.editModeOn,
+          undoRestored: demoCheck.edit.undoRestored,
+          redoReapplied: demoCheck.edit.redoReapplied,
+          memosDelta: `${demoCheck.edit.memosBefore}->${demoCheck.edit.memosAfter}`,
+          shareLinkRoundTrip: {
+            positionsUpdated: fromLinkReport.positionsUpdated,
+            memosCount: fromLinkReport.memosCount,
+            movedTableMatches: true,
+          },
+        },
         consoleErrors: consoleErrors.length,
         pageExceptions: pageExceptions.length,
       },
@@ -568,6 +673,8 @@ DROP TABLE public.feedback_survey;
         avgDrawMs: perf300.avgDrawMs,
         p95DrawMs: perf300.p95DrawMs,
         avgRafMs: perf300.avgRafMs,
+        dragAvgDrawMs: perf300.dragAvgDrawMs,
+        dragP95DrawMs: perf300.dragP95DrawMs,
         consoleErrors: consoleErrors.length,
         pageExceptions: pageExceptions.length,
       },

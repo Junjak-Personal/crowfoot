@@ -49,22 +49,55 @@ export const encodeCompressedQueryParam = (value: string): string =>
     .replaceAll('/', '_')
     .replace(/=+$/, '')
 
-/** Decodes a deflate + URL-safe base64 parameter (falls back to raw text if uncompressed). */
+/**
+ * Decodes a share-link query parameter supporting both:
+ * 1. v2 `erd-viewer` `urlSync.ts` encoding: uncompressed base64url(JSON) or raw JSON
+ * 2. v1 legacy share-link encoding: zlib deflate + base64url (CSV or JSON)
+ */
 export const decodeCompressedQueryParam = (raw: string): string => {
-  try {
-    let b64 = raw.replaceAll('-', '+').replaceAll('_', '/')
-    while (b64.length % 4 !== 0) b64 += '='
-    return inflateSync(Buffer.from(b64, 'base64')).toString('utf8')
-  } catch {
-    return raw
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return trimmed
   }
+  if (/^[A-Za-z0-9_-]+=*$/.test(trimmed)) {
+    let b64 = trimmed.replaceAll('-', '+').replaceAll('_', '/')
+    while (b64.length % 4 !== 0) b64 += '='
+    const buf = Buffer.from(b64, 'base64')
+    try {
+      return inflateSync(buf).toString('utf8')
+    } catch {
+      const utf8 = buf.toString('utf8').trim()
+      if (utf8.startsWith('{') || utf8.startsWith('[') || utf8.includes(':')) {
+        return utf8
+      }
+    }
+  }
+  return trimmed
 }
 
 const parsePositionEntries = (
   raw: string,
 ): Record<string, { readonly x: number; readonly y: number }> => {
   const result: Record<string, { x: number; y: number }> = {}
-  for (const item of raw.split(',')) {
+  const trimmedAll = raw.trim()
+  if (trimmedAll.startsWith('{')) {
+    const parsed: unknown = JSON.parse(trimmedAll)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      for (const [name, val] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof val === 'object' && val !== null) {
+          const x = Number((val as { x?: unknown }).x)
+          const y = Number((val as { y?: unknown }).y)
+          if (Number.isFinite(x) && Number.isFinite(y)) {
+            result[name] = { x, y }
+          }
+        }
+      }
+    }
+    return result
+  }
+
+  for (const item of trimmedAll.split(',')) {
     const trimmed = item.trim()
     if (!trimmed) continue
     const ySep = trimmed.lastIndexOf(':')
@@ -83,7 +116,21 @@ const parsePositionEntries = (
 
 const parseColorEntries = (raw: string): Record<string, TintColorKey> => {
   const result: Record<string, TintColorKey> = {}
-  for (const item of raw.split(',')) {
+  const trimmedAll = raw.trim()
+  if (trimmedAll.startsWith('{')) {
+    const parsed: unknown = JSON.parse(trimmedAll)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      for (const [name, val] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof val === 'string') {
+          const color = toTint(val)
+          if (color) result[name] = color
+        }
+      }
+    }
+    return result
+  }
+
+  for (const item of trimmedAll.split(',')) {
     const trimmed = item.trim()
     if (!trimmed) continue
     const sep = trimmed.lastIndexOf(':')
