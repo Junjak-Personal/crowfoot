@@ -207,4 +207,61 @@ describe('Clean-room PostgreSQL parser', () => {
     expect(res.errors).toEqual([])
     expect(Object.keys(res.schema.tables).length).toBeGreaterThanOrEqual(20)
   })
+
+  it('skips multi-MB DML seed statements before WASM, handles AT_AlterConstraint, and resolves implicit FK target PK columns', async () => {
+    const bigRow = `('${'x'.repeat(200)}')`
+    const hugeInsert = `INSERT INTO items (item_code) VALUES ${Array.from({ length: 12_000 }, () => bigRow).join(',')};`
+    expect(hugeInsert.length).toBeGreaterThan(2_400_000)
+
+    const sql = `
+      CREATE TABLE items (
+        item_code varchar(64) PRIMARY KEY,
+        label text NOT NULL
+      );
+
+      CREATE TABLE item_tags (
+        tag_id bigint PRIMARY KEY,
+        item_code varchar(64) NOT NULL REFERENCES items ON DELETE CASCADE
+      );
+
+      CREATE TABLE buckets (
+        tenant_key text NOT NULL,
+        seq_no integer NOT NULL,
+        PRIMARY KEY (tenant_key, seq_no)
+      );
+
+      CREATE TABLE bucket_links (
+        link_id bigint PRIMARY KEY,
+        tenant_key text NOT NULL,
+        seq_no integer NOT NULL,
+        CONSTRAINT fk_bucket FOREIGN KEY (tenant_key, seq_no) REFERENCES buckets
+      );
+
+      ALTER TABLE item_tags ALTER CONSTRAINT item_tags_item_code_fkey DEFERRABLE INITIALLY DEFERRED;
+
+      -- Leading comment before huge seed DML
+      ${hugeInsert}
+      WITH cte AS (SELECT item_code FROM items) UPDATE items SET label = 'ok' WHERE item_code IN (SELECT item_code FROM cte);
+    `
+
+    const res = await parsePostgresSchema(sql, { sourcePath: 'seed_and_fk.sql' })
+    expect(res.errors).toEqual([])
+    expect(res.unparsed).toEqual([])
+
+    const itemTagsFk = res.schema.tables['item_tags']?.constraints['item_tags_item_code_fkey']
+    expect(itemTagsFk).toMatchObject({
+      type: 'FOREIGN KEY',
+      columnNames: ['item_code'],
+      targetTableName: 'items',
+      targetColumnNames: ['item_code'],
+    })
+
+    const bucketFk = res.schema.tables['bucket_links']?.constraints['fk_bucket']
+    expect(bucketFk).toMatchObject({
+      type: 'FOREIGN KEY',
+      columnNames: ['tenant_key', 'seq_no'],
+      targetTableName: 'buckets',
+      targetColumnNames: ['tenant_key', 'seq_no'],
+    })
+  })
 })

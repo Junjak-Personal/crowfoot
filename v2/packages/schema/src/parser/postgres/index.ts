@@ -33,6 +33,7 @@ import type {
 } from './astTypes.ts'
 import { extractDefaultValue, formatPgExpr } from './exprFormatter.ts'
 import {
+  leadingSqlKeyword,
   lineNumberAtOffset,
   splitSqlStatements,
   stripPsqlMetaCommands,
@@ -48,6 +49,90 @@ const createPgQuery = (): Promise<PgQueryEmscriptenInstance> =>
 
 const MAX_BATCH_STATEMENTS = 12
 const MAX_BATCH_CHARS = 8_000
+const MAX_SINGLE_STMT_CHARS = 512_000
+
+/**
+ * Pure non-DDL statements skipped BEFORE invoking pg-query-emscripten WASM.
+ * Prevents Emscripten heap OOM on multi-megabyte data seed migrations (INSERT/UPDATE/COPY)
+ * and dramatically speeds up Flyway migration directory replay.
+ */
+const NON_DDL_LEADING_KEYWORDS = new Set([
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'TRUNCATE',
+  'MERGE',
+  'COPY',
+  'SELECT',
+  'VALUES',
+  'WITH',
+  'SET',
+  'SHOW',
+  'RESET',
+  'BEGIN',
+  'START',
+  'COMMIT',
+  'END',
+  'ROLLBACK',
+  'ABORT',
+  'SAVEPOINT',
+  'RELEASE',
+  'GRANT',
+  'REVOKE',
+  'LOCK',
+  'DISCARD',
+  'EXPLAIN',
+  'VACUUM',
+  'ANALYZE',
+  'ANALYSE',
+  'REINDEX',
+  'CLUSTER',
+  'PREPARE',
+  'EXECUTE',
+  'DEALLOCATE',
+  'LISTEN',
+  'UNLISTEN',
+  'NOTIFY',
+  'CHECKPOINT',
+  'LOAD',
+  'CALL',
+])
+
+const getPrimaryKeyColumns = (
+  schema: MutableSchema,
+  tableName: string,
+): readonly string[] | null => {
+  const target = schema.tables[tableName]
+  if (!target) return null
+  for (const c of Object.values(target.constraints)) {
+    if (c.type === 'PRIMARY KEY' && c.columnNames.length > 0) {
+      return c.columnNames
+    }
+  }
+  return null
+}
+
+const resolveImplicitFkTargets = (
+  schema: MutableSchema,
+  implicitFkRefs: ReadonlySet<string>,
+): void => {
+  for (const key of implicitFkRefs) {
+    const sep = key.indexOf('\0')
+    if (sep <= 0) continue
+    const tableName = key.slice(0, sep)
+    const constraintName = key.slice(sep + 1)
+    const table = schema.tables[tableName]
+    const constraint = table?.constraints[constraintName]
+    if (!table || !constraint || constraint.type !== 'FOREIGN KEY') continue
+    const pkCols = getPrimaryKeyColumns(schema, constraint.targetTableName)
+    if (pkCols && pkCols.length > 0) {
+      table.constraints[constraintName] = {
+        ...constraint,
+        targetColumnNames: pkCols,
+      }
+    }
+  }
+}
 
 type MutableTable = {
   name: string
@@ -127,8 +212,10 @@ const mapFkAction = (code: string | undefined): ForeignKeyAction => {
 const SERIAL_TYPES = new Set(['serial', 'bigserial', 'smallserial', 'serial2', 'serial4', 'serial8'])
 
 const applyColumnDef = (
+  schema: MutableSchema,
   table: MutableTable,
   colDef: PgColumnDef,
+  implicitFkRefs: Set<string>,
 ): void => {
   const colName = colDef.colname
   if (!colName) return
@@ -188,12 +275,19 @@ const applyColumnDef = (
         const targetCols = extractStringList(c.pk_attrs)
         if (targetTable) {
           const name = c.conname || `${table.name}_${colName}_fkey`
+          const resolvedCols =
+            targetCols.length > 0
+              ? targetCols
+              : (getPrimaryKeyColumns(schema, targetTable) ?? ['id'])
+          if (targetCols.length === 0) {
+            implicitFkRefs.add(`${table.name}\0${name}`)
+          }
           table.constraints[name] = {
             type: 'FOREIGN KEY',
             name,
             columnNames: [colName],
             targetTableName: targetTable,
-            targetColumnNames: targetCols.length > 0 ? targetCols : ['id'],
+            targetColumnNames: resolvedCols,
             updateConstraint: mapFkAction(c.fk_upd_action),
             deleteConstraint: mapFkAction(c.fk_del_action),
           }
@@ -216,8 +310,10 @@ const applyColumnDef = (
 }
 
 const applyTableConstraint = (
+  schema: MutableSchema,
   table: MutableTable,
   c: PgConstraint,
+  implicitFkRefs: Set<string>,
 ): void => {
   if (!c.contype) return
 
@@ -267,12 +363,19 @@ const applyTableConstraint = (
       const targetCols = extractStringList(c.pk_attrs)
       if (targetTable && cols.length > 0) {
         const name = c.conname || `${table.name}_${cols.join('_')}_fkey`
+        const resolvedCols =
+          targetCols.length > 0
+            ? targetCols
+            : (getPrimaryKeyColumns(schema, targetTable) ?? ['id'])
+        if (targetCols.length === 0) {
+          implicitFkRefs.add(`${table.name}\0${name}`)
+        }
         table.constraints[name] = {
           type: 'FOREIGN KEY',
           name,
           columnNames: cols,
           targetTableName: targetTable,
-          targetColumnNames: targetCols.length > 0 ? targetCols : ['id'],
+          targetColumnNames: resolvedCols,
           updateConstraint: mapFkAction(c.fk_upd_action),
           deleteConstraint: mapFkAction(c.fk_del_action),
         }
@@ -406,6 +509,7 @@ const BENIGN_ALTER_TABLE_SUBTYPES = new Set([
   'AT_SetTableSpace',
   'AT_ReplicaIdentity',
   'AT_ValidateConstraint',
+  'AT_AlterConstraint',
   'AT_EnableTrig',
   'AT_DisableTrig',
   'AT_EnableTrigAll',
@@ -438,6 +542,7 @@ const applyStatement = (
   sourcePath: string | undefined,
   baseLineOffset: number,
   unparsed: UnparsedStatement[],
+  implicitFkRefs: Set<string>,
 ): void => {
   const entries = Object.entries(raw.stmt)
   const first = entries[0]
@@ -459,8 +564,8 @@ const applyStatement = (
         constraints: {},
       }
       for (const elt of s.tableElts ?? []) {
-        if (elt.ColumnDef) applyColumnDef(table, elt.ColumnDef)
-        else if (elt.Constraint) applyTableConstraint(table, elt.Constraint)
+        if (elt.ColumnDef) applyColumnDef(schema, table, elt.ColumnDef, implicitFkRefs)
+        else if (elt.Constraint) applyTableConstraint(schema, table, elt.Constraint, implicitFkRefs)
       }
       schema.tables[tableName] = table
       return
@@ -479,7 +584,9 @@ const applyStatement = (
 
         switch (cmd.subtype) {
           case 'AT_AddColumn':
-            if (cmd.def?.ColumnDef) applyColumnDef(table, cmd.def.ColumnDef)
+            if (cmd.def?.ColumnDef) {
+              applyColumnDef(schema, table, cmd.def.ColumnDef, implicitFkRefs)
+            }
             break
           case 'AT_DropColumn':
             if (cmd.name) dropColumnFromTable(table, cmd.name)
@@ -521,7 +628,9 @@ const applyStatement = (
             break
           }
           case 'AT_AddConstraint':
-            if (cmd.def?.Constraint) applyTableConstraint(table, cmd.def.Constraint)
+            if (cmd.def?.Constraint) {
+              applyTableConstraint(schema, table, cmd.def.Constraint, implicitFkRefs)
+            }
             break
           case 'AT_DropConstraint':
             if (cmd.name) delete table.constraints[cmd.name]
@@ -680,14 +789,31 @@ export const parsePostgresSchema: FormatParser = async (
   options?: ParseOptions,
 ): Promise<ParseResult> => {
   const cleaned = stripPsqlMetaCommands(input)
-  const chunks = splitSqlStatements(cleaned)
+  const rawChunks = splitSqlStatements(cleaned)
+  const chunks = rawChunks.filter((chunk) => {
+    const kw = leadingSqlKeyword(chunk.sql)
+    return !NON_DDL_LEADING_KEYWORDS.has(kw)
+  })
   const mutable = cloneToMutable(options?.baseSchema)
   const errors: ParseError[] = []
   const unparsed: UnparsedStatement[] = []
+  const implicitFkRefs = new Set<string>()
 
   const parseChunkSingle = async (
     chunk: (typeof chunks)[number],
   ): Promise<void> => {
+    if (chunk.sql.length > MAX_SINGLE_STMT_CHARS) {
+      const kw = leadingSqlKeyword(chunk.sql) || 'OVERSIZED_STMT'
+      unparsed.push({
+        kind: kw,
+        reason: `Skipped oversized statement (${chunk.sql.length} chars) to protect WASM parser heap`,
+        snippet: `${chunk.sql.slice(0, 157)}...`,
+        sourcePath: options?.sourcePath,
+        line: chunk.startLine,
+      })
+      return
+    }
+
     const pgQuery = await createPgQuery()
     let res: PgParseResponse
     try {
@@ -739,6 +865,7 @@ export const parsePostgresSchema: FormatParser = async (
         options?.sourcePath,
         chunk.startLine - 1,
         unparsed,
+        implicitFkRefs,
       )
     }
   }
@@ -759,6 +886,11 @@ export const parsePostgresSchema: FormatParser = async (
       batch.push(next)
       batchChars += next.sql.length + 1
       idx += 1
+    }
+
+    if (batch.length === 1 && (batch[0]?.sql.length ?? 0) > MAX_SINGLE_STMT_CHARS) {
+      await parseChunkSingle(batch[0]!)
+      continue
     }
 
     const joined = batch.map((c) => c.sql).join('\n')
@@ -783,6 +915,7 @@ export const parsePostgresSchema: FormatParser = async (
           options?.sourcePath,
           firstLine - 1,
           unparsed,
+          implicitFkRefs,
         )
       }
     } else {
@@ -791,6 +924,8 @@ export const parsePostgresSchema: FormatParser = async (
       }
     }
   }
+
+  resolveImplicitFkTargets(mutable, implicitFkRefs)
 
   return {
     schema: freezeSchema(mutable),

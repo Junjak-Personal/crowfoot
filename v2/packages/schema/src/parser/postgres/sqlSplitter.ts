@@ -28,6 +28,8 @@ const matchDollarTag = (sql: string, index: number): string | null => {
  * so byte offsets and line numbers remain intact.
  */
 export const stripPsqlMetaCommands = (sql: string): string => {
+  // Fast path: if no line starts with a backslash meta-command, avoid scanning multi-MB dumps.
+  if (!/^[ \t]*\\/m.test(sql)) return sql
   const out: string[] = []
   let i = 0
   let atLineStart = true
@@ -192,6 +194,8 @@ export const lineNumberAtOffset = (sql: string, offset: number): number => {
 export const splitSqlStatements = (sql: string): SqlChunk[] => {
   const chunks: SqlChunk[] = []
   let start = 0
+  let startLineAtStart = 1
+  let line = 1
   let i = 0
   let inSingle = false
   let inDouble = false
@@ -203,14 +207,18 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
     const trimmed = raw.trim()
     if (trimmed.length > 0 && !isOnlyComments(trimmed)) {
       const leadingWs = raw.length - raw.trimStart().length
-      const absStart = start + leadingWs
+      let leadingNewlines = 0
+      for (let k = 0; k < leadingWs; k++) {
+        if (raw.charCodeAt(k) === 10) leadingNewlines += 1
+      }
       chunks.push({
         sql: trimmed,
-        startOffset: absStart,
-        startLine: lineNumberAtOffset(sql, absStart),
+        startOffset: start + leadingWs,
+        startLine: startLineAtStart + leadingNewlines,
       })
     }
     start = end
+    startLineAtStart = line
   }
 
   while (i < sql.length) {
@@ -223,6 +231,7 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
         continue
       }
       if (ch === "'") inSingle = false
+      if (ch === '\n') line += 1
       i += 1
       continue
     }
@@ -233,6 +242,7 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
         continue
       }
       if (ch === '"') inDouble = false
+      if (ch === '\n') line += 1
       i += 1
       continue
     }
@@ -243,6 +253,7 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
         dollarTag = null
         continue
       }
+      if (ch === '\n') line += 1
       i += 1
       continue
     }
@@ -258,13 +269,19 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
         i += 2
         continue
       }
+      if (ch === '\n') line += 1
       i += 1
       continue
     }
 
     if (ch === '-' && next === '-') {
       const end = sql.indexOf('\n', i)
-      i = end === -1 ? sql.length : end + 1
+      if (end === -1) {
+        i = sql.length
+      } else {
+        line += 1
+        i = end + 1
+      }
       continue
     }
 
@@ -301,6 +318,7 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
       continue
     }
 
+    if (ch === '\n') line += 1
     i += 1
   }
 
@@ -311,8 +329,56 @@ export const splitSqlStatements = (sql: string): SqlChunk[] => {
   return chunks
 }
 
-const isOnlyComments = (trimmed: string): boolean => {
-  const withoutBlocks = trimmed.replace(/\/\*[\s\S]*?\*\//g, '')
-  const withoutLines = withoutBlocks.replace(/--[^\n]*/g, '')
-  return withoutLines.trim().length === 0
+/**
+ * Returns the uppercase leading SQL keyword of a statement chunk after skipping
+ * leading whitespace, `-- ...` line comments, and nested `/* ... * /` block comments.
+ * Runs in O(leading comment length) with zero regex backtracking on multi-MB chunks.
+ */
+export const leadingSqlKeyword = (sql: string): string => {
+  let i = 0
+  const len = sql.length
+  while (i < len) {
+    const ch = sql[i] ?? ''
+    const next = sql[i + 1] ?? ''
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f') {
+      i += 1
+      continue
+    }
+    if (ch === '-' && next === '-') {
+      const nl = sql.indexOf('\n', i + 2)
+      if (nl === -1) return ''
+      i = nl + 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      let depth = 1
+      i += 2
+      while (i < len && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth += 1
+          i += 2
+        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth -= 1
+          i += 2
+        } else {
+          i += 1
+        }
+      }
+      continue
+    }
+    break
+  }
+
+  const start = i
+  while (i < len) {
+    const c = sql.charCodeAt(i)
+    const isAlpha = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
+    if (!isAlpha) break
+    i += 1
+  }
+  return i > start ? sql.slice(start, i).toUpperCase() : ''
 }
+
+const isOnlyComments = (trimmed: string): boolean =>
+  leadingSqlKeyword(trimmed).length === 0 &&
+  !trimmed.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '').trim()
