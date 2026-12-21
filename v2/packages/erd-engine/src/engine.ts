@@ -295,6 +295,36 @@ export class ErdEngine {
     this.emitSnapshot()
   }
 
+  /**
+   * Updates table coordinates in-place (e.g. after ELK Worker Tidy Up) while
+   * preserving active table, diff mode, show mode, focus state, and visibility.
+   */
+  applyTablePositions(
+    positions: Readonly<Record<string, Point2D>>,
+    options: { readonly fit?: boolean; readonly durationMs?: number } = {},
+  ): void {
+    let changed = false
+    const nextTables = this.document.tables.map((table) => {
+      const next = positions[table.id]
+      if (!next) return table
+      if (table.x === next.x && table.y === next.y) return table
+      changed = true
+      return { ...table, x: next.x, y: next.y }
+    })
+
+    if (!changed) return
+
+    this.document = { ...this.document, tables: nextTables }
+    this.renderer.invalidateEdgeCache()
+    this.rebuildIndexes()
+    if (options.fit !== false) {
+      this.fitView(options.durationMs ?? 260)
+    } else {
+      this.markAllDirty()
+    }
+    this.emitSnapshot()
+  }
+
   setDiffMode(mode: DiffDisplayMode): void {
     if (this.diffMode === mode) return
     this.diffMode = mode

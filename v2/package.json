@@ -4,11 +4,14 @@
   "version": "2.0.0-alpha.0",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @crowfoot-v2/erd-engine dev",
-    "build": "pnpm --filter @crowfoot-v2/erd-engine build",
+    "dev": "pnpm --filter @crowfoot-v2/erd-viewer dev",
+    "dev:engine": "pnpm --filter @crowfoot-v2/erd-engine dev",
+    "dev:viewer": "pnpm --filter @crowfoot-v2/erd-viewer dev",
+    "build": "pnpm --filter @crowfoot-v2/erd-engine build && pnpm --filter @crowfoot-v2/erd-viewer build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "bench:node": "pnpm --filter @crowfoot-v2/erd-engine bench:node",
-    "bench:browser": "pnpm --filter @crowfoot-v2/erd-engine bench:browser"
+    "bench:browser": "pnpm --filter @crowfoot-v2/erd-engine bench:browser",
+    "smoke:viewer": "pnpm --filter @crowfoot-v2/erd-viewer smoke:browser"
   }
 }
