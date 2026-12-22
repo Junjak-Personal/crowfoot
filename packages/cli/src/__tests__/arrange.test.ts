@@ -354,4 +354,74 @@ CREATE TABLE shop.refunds (id uuid PRIMARY KEY, order_id uuid REFERENCES shop.or
     expect(ungroupedArrange.groupCount).toBe(1)
     expect(ungroupedArrange.warnings).toEqual([])
   })
+
+  it('rejects broken layout.json, groups.json, or memos.json without overwriting layout.json', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'shop.sql')
+    writeFileSync(
+      sqlPath,
+      `
+CREATE SCHEMA shop;
+CREATE TABLE shop.users (id uuid PRIMARY KEY);
+CREATE TABLE shop.orders (id uuid PRIMARY KEY, user_id uuid REFERENCES shop.users(id));
+`,
+      'utf8',
+    )
+
+    // 1. Broken layout.json (JSON syntax error) must NOT be overwritten
+    const badLayoutDir = join(work, 'bad-layout')
+    mkdirSync(badLayoutDir)
+    const brokenLayout = '{"shop.users":{"x":10,"y":20,}}'
+    writeFileSync(join(badLayoutDir, 'layout.json'), brokenLayout, 'utf8')
+
+    await expect(
+      runArrangeCommand({ input: sqlPath, layoutDir: badLayoutDir }),
+    ).rejects.toThrow(/layout\.json/i)
+    await expect(
+      runArrangeCommand({
+        input: sqlPath,
+        layoutDir: badLayoutDir,
+        check: true,
+      }),
+    ).rejects.toThrow(/layout\.json/i)
+    expect(readFileSync(join(badLayoutDir, 'layout.json'), 'utf8')).toBe(
+      brokenLayout,
+    )
+
+    // 2. Broken groups.json (wrong shape) must fail without writing layout.json
+    const badGroupsDir = join(work, 'bad-groups')
+    mkdirSync(badGroupsDir)
+    writeFileSync(
+      join(badGroupsDir, 'groups.json'),
+      '[{"id":"g","name":"S","tables":["shop.users"]}]',
+      'utf8',
+    )
+
+    await expect(
+      runArrangeCommand({ input: sqlPath, layoutDir: badGroupsDir }),
+    ).rejects.toThrow(/groups\.json.*tableNames/i)
+    expect(
+      (() => {
+        try {
+          readFileSync(join(badGroupsDir, 'layout.json'), 'utf8')
+          return true
+        } catch {
+          return false
+        }
+      })(),
+    ).toBe(false)
+
+    // 3. Broken memos.json (wrong shape) must fail without writing layout.json
+    const badMemosDir = join(work, 'bad-memos')
+    mkdirSync(badMemosDir)
+    writeFileSync(
+      join(badMemosDir, 'memos.json'),
+      '[{"id":"m1","text":999}]',
+      'utf8',
+    )
+
+    await expect(
+      runArrangeCommand({ input: sqlPath, layoutDir: badMemosDir }),
+    ).rejects.toThrow(/memos\.json/i)
+  })
 })

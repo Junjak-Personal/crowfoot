@@ -13,8 +13,9 @@ import {
 import { computeArrangedLayout } from '../arrange/layoutRunner.ts'
 import { loadSchemaInput } from '../io/inputLoader.ts'
 import {
-  readOptionalGroups,
-  readOptionalLayout,
+  readStrictGroups,
+  readStrictLayout,
+  readStrictMemos,
   writeJsonFile,
 } from '../io/sidecars.ts'
 
@@ -65,8 +66,9 @@ export const runArrangeCommand = async (
   const start = performance.now()
   const layoutDir = resolve(options.layoutDir ?? 'dist')
   const loaded = await loadSchemaInput(options.input, options.format)
-  const existingLayout = readOptionalLayout(layoutDir) ?? {}
-  const groups = readOptionalGroups(layoutDir) ?? []
+  const existingLayout = readStrictLayout(layoutDir) ?? {}
+  const groups = readStrictGroups(layoutDir) ?? []
+  readStrictMemos(layoutDir)
   const tableCount = Object.keys(loaded.schema.tables).length
   const warnings = collectUnknownGroupTableWarnings(
     loaded.schema.tables,

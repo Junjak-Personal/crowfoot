@@ -16,9 +16,10 @@ is where a breaking change may appear.
 
 - **`erd plan` reports ungrouped and duplicate group tables, and gains `--check`.**
   `ungroupedTables` and `duplicateGroupTables` appear alongside `staleGroupTables`
-  in both human and `--json` output. `--check` exits `1` without writing files when
-  any of the three is non-empty, passes when `groups.json` is absent or empty, and
-  cannot be combined with `--update`.
+  in both human and `--json` output, and human output lists every stale, ungrouped,
+  and duplicate table without truncating. `--check` exits `1` without writing files
+  when any of the three is non-empty, passes when `groups.json` is absent or empty,
+  and cannot be combined with `--update`.
 - **`erd arrange` warns on `stderr` when `groups.json` names tables missing from
   the schema** (with count and example names), without changing exit codes or
   warning about ungrouped tables.
@@ -30,6 +31,11 @@ is where a breaking change may appear.
   missing a schema prefix), `--update` exits `1` before writing any file (including
   `schema.json`) and shows an example name from each side. Partial mismatches still
   prune only the stale entries.
+- **`erd plan` and `erd arrange` fail loudly on unreadable or malformed sidecars.**
+  If `groups.json`, `layout.json`, or `memos.json` exists with a JSON syntax error
+  or invalid schema shape, both commands report the filename and reason on `stderr`
+  and exit `1` without writing or overwriting any file. Absent files and empty
+  sidecars (`[]` / `{}`) continue to pass.
 
 ## 2.1.0
 

@@ -7,10 +7,10 @@ import {
 } from '@crowfoot/schema'
 import { loadSchemaInput } from '../io/inputLoader.ts'
 import {
-  readOptionalGroups,
-  readOptionalLayout,
-  readOptionalMemos,
   readOptionalSchema,
+  readStrictGroups,
+  readStrictLayout,
+  readStrictMemos,
   writeJsonFile,
 } from '../io/sidecars.ts'
 
@@ -62,9 +62,9 @@ export const runPlanCommand = async (
   const currentNames = new Set(sortedCurrentNames)
 
   const prevSchema = readOptionalSchema(layoutDir)
-  const existingLayout = readOptionalLayout(layoutDir)
-  const existingGroups = readOptionalGroups(layoutDir)
-  const existingMemos = readOptionalMemos(layoutDir)
+  const existingLayout = readStrictLayout(layoutDir)
+  const existingGroups = readStrictGroups(layoutDir)
+  const existingMemos = readStrictMemos(layoutDir)
 
   const prevNames = new Set(Object.keys(prevSchema?.tables ?? {}))
   const addedTables = sortedCurrentNames.filter((n) => !prevNames.has(n))
@@ -219,15 +219,19 @@ export const formatPlanReportHuman = (report: PlanReport): string => {
     `  Ungrouped tables: ${report.ungroupedTables.length}`,
     `  Duplicate group tables: ${report.duplicateGroupTables.length}`,
   ]
-  if (report.ungroupedTables.length > 0) {
+  if (report.staleGroupTables.length > 0) {
     lines.push(
-      `    Ungrouped: ${report.ungroupedTables.slice(0, 10).join(', ')}`,
+      `    Stale: ${report.staleGroupTables
+        .map((s) => `${s.tableName} (${s.groupId})`)
+        .join(', ')}`,
     )
+  }
+  if (report.ungroupedTables.length > 0) {
+    lines.push(`    Ungrouped: ${report.ungroupedTables.join(', ')}`)
   }
   if (report.duplicateGroupTables.length > 0) {
     lines.push(
       `    Duplicates: ${report.duplicateGroupTables
-        .slice(0, 10)
         .map((d) => `${d.tableName} (${d.groupIds.join(', ')})`)
         .join(', ')}`,
     )

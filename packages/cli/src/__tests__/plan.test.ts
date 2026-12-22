@@ -523,4 +523,171 @@ CREATE TABLE audit_logs (id bigint PRIMARY KEY, body text);
       stderrSpy.mockRestore()
     }
   })
+
+  it('rejects unreadable or malformed groups.json, layout.json, and memos.json without writing any files', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'shop.sql')
+    writeFileSync(sqlPath, SHOP_SQL, 'utf8')
+
+    // 1. groups.json JSON syntax error
+    const syntaxDir = join(work, 'bad-groups-syntax')
+    mkdirSync(syntaxDir)
+    const badGroupsSyntax =
+      '[{"id":"g","name":"S","tableNames":["shop.users",]}]'
+    writeFileSync(join(syntaxDir, 'groups.json'), badGroupsSyntax, 'utf8')
+
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: syntaxDir, check: true }),
+    ).rejects.toThrow(/groups\.json.*position|groups\.json.*JSON/i)
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: syntaxDir, update: true }),
+    ).rejects.toThrow(/groups\.json/i)
+    expect(existsSync(join(syntaxDir, 'schema.json'))).toBe(false)
+    expect(readFileSync(join(syntaxDir, 'groups.json'), 'utf8')).toBe(
+      badGroupsSyntax,
+    )
+
+    // 2. groups.json wrong shape (tables instead of tableNames)
+    const shapeDir = join(work, 'bad-groups-shape')
+    mkdirSync(shapeDir)
+    const badGroupsShape = '[{"id":"g","name":"S","tables":["shop.users"]}]'
+    writeFileSync(join(shapeDir, 'groups.json'), badGroupsShape, 'utf8')
+
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: shapeDir, check: true }),
+    ).rejects.toThrow(/groups\.json.*tableNames/i)
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: shapeDir, update: true }),
+    ).rejects.toThrow(/groups\.json.*tableNames/i)
+    expect(existsSync(join(shapeDir, 'schema.json'))).toBe(false)
+    expect(readFileSync(join(shapeDir, 'groups.json'), 'utf8')).toBe(
+      badGroupsShape,
+    )
+
+    // 3. layout.json wrong shape
+    const badLayoutDir = join(work, 'bad-layout')
+    mkdirSync(badLayoutDir)
+    const badLayout = '{"shop.users":{"x":"oops"}}'
+    writeFileSync(join(badLayoutDir, 'layout.json'), badLayout, 'utf8')
+
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: badLayoutDir, check: true }),
+    ).rejects.toThrow(/layout\.json/i)
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: badLayoutDir, update: true }),
+    ).rejects.toThrow(/layout\.json/i)
+    expect(existsSync(join(badLayoutDir, 'schema.json'))).toBe(false)
+    expect(readFileSync(join(badLayoutDir, 'layout.json'), 'utf8')).toBe(
+      badLayout,
+    )
+
+    // 4. memos.json wrong shape
+    const badMemosDir = join(work, 'bad-memos')
+    mkdirSync(badMemosDir)
+    const badMemos = '[{"id":"m1","text":123}]'
+    writeFileSync(join(badMemosDir, 'memos.json'), badMemos, 'utf8')
+
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: badMemosDir, check: true }),
+    ).rejects.toThrow(/memos\.json/i)
+    await expect(
+      runPlanCommand({ input: sqlPath, layoutDir: badMemosDir, update: true }),
+    ).rejects.toThrow(/memos\.json/i)
+    expect(existsSync(join(badMemosDir, 'schema.json'))).toBe(false)
+    expect(readFileSync(join(badMemosDir, 'memos.json'), 'utf8')).toBe(badMemos)
+
+    // 5. Valid v1 sidecars (with v1 colour keys) continue to load and pass --check
+    const v1Dir = join(work, 'v1-sidecars')
+    mkdirSync(v1Dir)
+    writeFileSync(
+      join(v1Dir, 'layout.json'),
+      JSON.stringify({
+        'shop.users': { x: 0, y: 0, color: 'blue' },
+        'shop.orders': { x: 400, y: 0, color: 'mint' },
+        'shop.refunds': { x: 800, y: 0, color: 'sand' },
+      }),
+      'utf8',
+    )
+    writeFileSync(
+      join(v1Dir, 'groups.json'),
+      JSON.stringify([
+        {
+          id: 'g1',
+          name: 'Sales',
+          color: 'red',
+          tableNames: ['shop.users', 'shop.orders', 'shop.refunds'],
+        },
+      ]),
+      'utf8',
+    )
+    writeFileSync(
+      join(v1Dir, 'memos.json'),
+      JSON.stringify([
+        {
+          id: 'm1',
+          text: 'v1 note',
+          x: 0,
+          y: 200,
+          width: 200,
+          height: 100,
+          color: 'yellow',
+        },
+      ]),
+      'utf8',
+    )
+    const v1Check = await runPlanCommand({
+      input: sqlPath,
+      layoutDir: v1Dir,
+      check: true,
+    })
+    expect(v1Check.exitCode).toBe(0)
+    expect(v1Check.memoCount).toBe(1)
+  })
+
+  it('prints all stale, ungrouped, and duplicate group entries without truncating past 10', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'many.sql')
+    const layoutDir = join(work, 'erd')
+    mkdirSync(layoutDir)
+
+    const dupTables = Array.from({ length: 12 }, (_, i) => `dup_${i + 1}`)
+    const ungroupedTables = Array.from(
+      { length: 12 },
+      (_, i) => `ungrouped_${i + 1}`,
+    )
+    const staleTables = Array.from({ length: 12 }, (_, i) => `stale_${i + 1}`)
+
+    const sql = [...dupTables, ...ungroupedTables]
+      .map((name) => `CREATE TABLE ${name} (id uuid PRIMARY KEY);`)
+      .join('\n')
+    writeFileSync(sqlPath, sql, 'utf8')
+
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'g_a', name: 'A', tableNames: dupTables },
+        { id: 'g_b', name: 'B', tableNames: dupTables },
+        { id: 'g_stale', name: 'Old', tableNames: staleTables },
+      ]),
+      'utf8',
+    )
+
+    const report = await runPlanCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(report.exitCode).toBe(1)
+
+    const human = formatPlanReportHuman(report)
+    for (const name of staleTables) {
+      expect(human).toContain(`${name} (g_stale)`)
+    }
+    for (const name of ungroupedTables) {
+      expect(human).toContain(name)
+    }
+    for (const name of dupTables) {
+      expect(human).toContain(`${name} (g_a, g_b)`)
+    }
+  })
 })
