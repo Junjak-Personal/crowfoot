@@ -14,6 +14,7 @@ export const deparseYaml: SchemaDeparser = (schema: Schema): DeparseResult => {
         type: c.type,
         notNull: c.notNull,
         ...(c.default !== null ? { default: c.default } : {}),
+        ...(c.generated !== undefined ? { generated: c.generated } : {}),
         ...(c.check !== null ? { check: c.check } : {}),
         ...(c.comment !== null ? { comment: c.comment } : {}),
       })),

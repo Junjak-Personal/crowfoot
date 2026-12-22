@@ -34,6 +34,7 @@ export type ErdColumn = {
   readonly isPrimaryKey: boolean
   readonly isForeignKey: boolean
   readonly defaultValue: string | number | boolean | null
+  readonly generated?: string
   readonly comment: string | null
   readonly diff?: ErdColumnDiff
 }

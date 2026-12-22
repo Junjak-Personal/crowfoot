@@ -79,6 +79,8 @@ const formatConstraintDetail = (constraint: Constraint): string => {
       return `(${constraint.columnNames.join(', ')})`
     case 'CHECK':
       return constraint.detail
+    case 'EXCLUDE':
+      return constraint.detail
     case 'FOREIGN KEY':
       return `(${constraint.columnNames.join(', ')}) → ${constraint.targetTableName}(${constraint.targetColumnNames.join(', ')}) · ON DELETE ${constraint.deleteConstraint}`
   }
@@ -356,6 +358,13 @@ export const TableDetailDrawer = ({
                           DEFAULT {String(col.defaultValue)}
                         </span>
                       ) : null}
+                      {col.generated !== undefined ? (
+                        <span
+                          className={`${styles.badge} ${styles.badgeDefault}`}
+                        >
+                          GENERATED ({col.generated})
+                        </span>
+                      ) : null}
                       {col.diff?.kind === 'added' ? (
                         <span
                           className={`${styles.badge} ${styles.badgeAdded}`}
@@ -426,6 +435,7 @@ export const TableDetailDrawer = ({
                       </div>
                       <div className={styles.metaDetail}>
                         ({idx.columns.join(', ')})
+                        {idx.where ? ` WHERE (${idx.where})` : ''}
                       </div>
                     </div>
                   ))}

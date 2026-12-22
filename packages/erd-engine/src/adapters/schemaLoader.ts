@@ -74,6 +74,7 @@ export const loadErdFromSchema = (input: LoadSchemaInput): ErdDocument => {
       isPrimaryKey: pk.has(col.name),
       isForeignKey: fk.has(col.name),
       defaultValue: col.default,
+      ...(col.generated !== undefined ? { generated: col.generated } : {}),
       comment: col.comment,
       diff: toErdColumnDiff(tableDiff?.columns[col.name]),
     }))
@@ -89,6 +90,9 @@ export const loadErdFromSchema = (input: LoadSchemaInput): ErdDocument => {
           isPrimaryKey: false,
           isForeignKey: false,
           defaultValue: colDiff.before.default,
+          ...(colDiff.before.generated !== undefined
+            ? { generated: colDiff.before.generated }
+            : {}),
           comment: colDiff.before.comment,
           diff: { kind: 'removed' },
         })
@@ -130,6 +134,7 @@ export const loadErdFromSchema = (input: LoadSchemaInput): ErdDocument => {
           isPrimaryKey: pk.has(col.name),
           isForeignKey: fk.has(col.name),
           defaultValue: col.default,
+          ...(col.generated !== undefined ? { generated: col.generated } : {}),
           comment: col.comment,
           diff: { kind: 'removed' },
         })),

@@ -36,7 +36,15 @@ import type {
   PgRawStmt,
   PgRenameStmt,
 } from './astTypes.ts'
-import { extractDefaultValue, formatPgExpr } from './exprFormatter.ts'
+import {
+  extractDefaultExprSlice,
+  extractDefaultValueResult,
+  extractExcludeClauseSlice,
+  extractExprSliceAtMinLocation,
+  extractIndexWhereSlice,
+  extractParenExprAfterLocation,
+  formatPgExprResult,
+} from './exprFormatter.ts'
 import {
   leadingSqlKeyword,
   lineNumberAtOffset,
@@ -47,6 +55,7 @@ import {
   extractStringList,
   formatPgTypeName,
   normalizeObjectName,
+  quotePgIdentIfNeeded,
 } from './typeFormatter.ts'
 
 const createPgQuery = (): Promise<PgQueryEmscriptenInstance> =>
@@ -223,11 +232,183 @@ const SERIAL_TYPES = new Set([
   'serial8',
 ])
 
+type StmtContext = {
+  readonly raw: PgRawStmt
+  readonly sql: string
+  readonly sourceBuf: Buffer
+  readonly stmtStartByte: number
+  readonly stmtEndByte: number
+  readonly sourcePath: string | undefined
+  readonly baseLineOffset: number
+  readonly unparsed: UnparsedStatement[]
+}
+
+const extractSnippet = (
+  sourceBuf: Buffer,
+  sql: string,
+  raw: PgRawStmt,
+  baseOffset: number,
+): { readonly snippet: string; readonly line: number } => {
+  const loc = raw.stmt_location ?? 0
+  const len = raw.stmt_len ?? Math.min(200, sourceBuf.length - loc)
+  const slice = sourceBuf
+    .subarray(loc, Math.min(sourceBuf.length, loc + len))
+    .toString('utf8')
+    .trim()
+  const snippet = slice.length > 160 ? `${slice.slice(0, 157)}...` : slice
+  const charOffset = sourceBuf.subarray(0, loc).toString('utf8').length
+  return {
+    snippet,
+    line: lineNumberAtOffset(sql, charOffset) + baseOffset,
+  }
+}
+
+const resolveExprOrFallback = (
+  node: Parameters<typeof formatPgExprResult>[0],
+  fallbackSlice: () => string | null,
+  kind: string,
+  stmtCtx: StmtContext,
+): string | null => {
+  const res = formatPgExprResult(node, { sourceBuf: stmtCtx.sourceBuf })
+  if (res.ok && res.sql.trim() !== '') return res.sql.trim()
+  const slice = fallbackSlice()
+  if (slice) return slice
+  const reason = res.ok ? 'Formatter returned empty SQL' : res.reason
+  const { snippet, line } = extractSnippet(
+    stmtCtx.sourceBuf,
+    stmtCtx.sql,
+    stmtCtx.raw,
+    stmtCtx.baseLineOffset,
+  )
+  stmtCtx.unparsed.push({
+    kind,
+    impact: 'may-change-schema',
+    reason: `Could not format or slice PostgreSQL expression (${reason})`,
+    snippet,
+    sourcePath: stmtCtx.sourcePath,
+    line,
+  })
+  return null
+}
+
+const resolveDefaultOrFallback = (
+  node: Parameters<typeof extractDefaultValueResult>[0],
+  fallbackSlice: () => string | null,
+  stmtCtx: StmtContext,
+): string | number | boolean | null => {
+  const res = extractDefaultValueResult(node, { sourceBuf: stmtCtx.sourceBuf })
+  if (res.kind === 'null') return null
+  if (res.kind === 'value') return res.value
+  const slice = fallbackSlice()
+  if (slice) return slice
+  const { snippet, line } = extractSnippet(
+    stmtCtx.sourceBuf,
+    stmtCtx.sql,
+    stmtCtx.raw,
+    stmtCtx.baseLineOffset,
+  )
+  stmtCtx.unparsed.push({
+    kind: 'Column:DEFAULT',
+    impact: 'may-change-schema',
+    reason: `Could not format or slice column DEFAULT expression (${res.reason})`,
+    snippet,
+    sourcePath: stmtCtx.sourcePath,
+    line,
+  })
+  return null
+}
+
+const formatExclusionConstraint = (
+  c: PgConstraint,
+  stmtCtx: StmtContext,
+): string | null => {
+  const method = c.access_method || 'btree'
+  const elemParts: string[] = []
+  let failedReason: string | null = null
+
+  for (const item of c.exclusions ?? []) {
+    const pair = item.List?.items
+    const idxElem = pair?.[0]?.IndexElem
+    const opList = pair?.[1]?.List?.items
+    const opParts = opList
+      ?.map((n) => n.String?.sval)
+      .filter((s): s is string => s !== undefined)
+    const op =
+      opParts && opParts.length > 1
+        ? `OPERATOR(${opParts.slice(0, -1).map(quotePgIdentIfNeeded).join('.')}.${opParts[opParts.length - 1]})`
+        : opParts?.[0]
+    if (!idxElem || !op) {
+      failedReason = 'Malformed EXCLUDE element'
+      break
+    }
+    let targetSql: string
+    if (idxElem.name) {
+      targetSql = quotePgIdentIfNeeded(idxElem.name)
+    } else if (idxElem.expr) {
+      const exprRes = formatPgExprResult(idxElem.expr, {
+        sourceBuf: stmtCtx.sourceBuf,
+      })
+      if (!exprRes.ok) {
+        failedReason = exprRes.reason
+        break
+      }
+      targetSql = `(${exprRes.sql})`
+    } else {
+      failedReason = 'Missing target in EXCLUDE element'
+      break
+    }
+    elemParts.push(`${targetSql} WITH ${op}`)
+  }
+
+  if (!failedReason && elemParts.length > 0) {
+    let whereSql = ''
+    if (c.where_clause) {
+      const wRes = formatPgExprResult(c.where_clause, {
+        sourceBuf: stmtCtx.sourceBuf,
+      })
+      if (!wRes.ok) {
+        failedReason = wRes.reason
+      } else {
+        whereSql = ` WHERE (${wRes.sql})`
+      }
+    }
+    if (!failedReason) {
+      return `USING ${method} (${elemParts.join(', ')})${whereSql}`
+    }
+  }
+
+  if (c.location !== undefined) {
+    const slice = extractExcludeClauseSlice(
+      stmtCtx.sourceBuf,
+      c.location,
+      stmtCtx.stmtEndByte,
+    )
+    if (slice) return slice
+  }
+
+  const { snippet, line } = extractSnippet(
+    stmtCtx.sourceBuf,
+    stmtCtx.sql,
+    stmtCtx.raw,
+    stmtCtx.baseLineOffset,
+  )
+  stmtCtx.unparsed.push({
+    kind: 'Constraint:EXCLUDE',
+    impact: 'may-change-schema',
+    reason: `Could not format or slice EXCLUDE constraint (${failedReason ?? 'unknown reason'})`,
+    snippet,
+    sourcePath: stmtCtx.sourcePath,
+    line,
+  })
+  return null
+}
+
 const applyColumnDef = (
   schema: MutableSchema,
   table: MutableTable,
   colDef: PgColumnDef,
   implicitFkRefs: Set<string>,
+  stmtCtx: StmtContext,
 ): void => {
   const colName = colDef.colname
   if (!colName) return
@@ -236,6 +417,7 @@ const applyColumnDef = (
   let notNull = SERIAL_TYPES.has(type.toLowerCase())
   let defaultVal: string | number | boolean | null = null
   let checkVal: string | null = null
+  let generatedVal: string | undefined
 
   for (const wrapper of colDef.constraints ?? []) {
     const c = wrapper.Constraint
@@ -247,8 +429,37 @@ const applyColumnDef = (
         notNull = true
         break
       case 'CONSTR_DEFAULT':
-        defaultVal = extractDefaultValue(c.raw_expr)
+        defaultVal = resolveDefaultOrFallback(
+          c.raw_expr,
+          () =>
+            c.location !== undefined
+              ? extractDefaultExprSlice(
+                  stmtCtx.sourceBuf,
+                  c.location,
+                  stmtCtx.stmtEndByte,
+                  true,
+                )
+              : null,
+          stmtCtx,
+        )
         break
+      case 'CONSTR_GENERATED': {
+        const expr = resolveExprOrFallback(
+          c.raw_expr,
+          () =>
+            c.location !== undefined
+              ? extractParenExprAfterLocation(
+                  stmtCtx.sourceBuf,
+                  c.location,
+                  stmtCtx.stmtEndByte,
+                )
+              : null,
+          'Column:GENERATED',
+          stmtCtx,
+        )
+        if (expr) generatedVal = expr
+        break
+      }
       case 'CONSTR_PRIMARY': {
         notNull = true
         const name = c.conname || `${table.name}_pkey`
@@ -269,7 +480,19 @@ const applyColumnDef = (
         break
       }
       case 'CONSTR_CHECK': {
-        const detail = formatPgExpr(c.raw_expr).trim()
+        const detail = resolveExprOrFallback(
+          c.raw_expr,
+          () =>
+            c.location !== undefined
+              ? extractParenExprAfterLocation(
+                  stmtCtx.sourceBuf,
+                  c.location,
+                  stmtCtx.stmtEndByte,
+                )
+              : null,
+          'Constraint:CHECK',
+          stmtCtx,
+        )
         if (detail) {
           checkVal = detail
           if (c.conname) {
@@ -316,6 +539,7 @@ const applyColumnDef = (
     type,
     default: defaultVal,
     check: checkVal,
+    ...(generatedVal !== undefined ? { generated: generatedVal } : {}),
     notNull,
     comment: null,
   }
@@ -326,6 +550,7 @@ const applyTableConstraint = (
   table: MutableTable,
   c: PgConstraint,
   implicitFkRefs: Set<string>,
+  stmtCtx: StmtContext,
 ): void => {
   if (!c.contype) return
 
@@ -357,13 +582,39 @@ const applyTableConstraint = (
       break
     }
     case 'CONSTR_CHECK': {
-      const detail = formatPgExpr(c.raw_expr).trim()
+      const detail = resolveExprOrFallback(
+        c.raw_expr,
+        () =>
+          c.location !== undefined
+            ? extractParenExprAfterLocation(
+                stmtCtx.sourceBuf,
+                c.location,
+                stmtCtx.stmtEndByte,
+              )
+            : null,
+        'Constraint:CHECK',
+        stmtCtx,
+      )
       if (detail) {
         const name =
           c.conname ||
           `${table.name}_check_${Object.keys(table.constraints).length + 1}`
         table.constraints[name] = {
           type: 'CHECK',
+          name,
+          detail,
+        }
+      }
+      break
+    }
+    case 'CONSTR_EXCLUSION': {
+      const detail = formatExclusionConstraint(c, stmtCtx)
+      if (detail) {
+        const name =
+          c.conname ||
+          `${table.name}_excl_${Object.keys(table.constraints).length + 1}`
+        table.constraints[name] = {
+          type: 'EXCLUDE',
           name,
           detail,
         }
@@ -404,7 +655,7 @@ const dropColumnFromTable = (table: MutableTable, colName: string): void => {
   delete table.columns[colName]
 
   for (const [cName, c] of Object.entries(table.constraints)) {
-    if (c.type === 'CHECK') {
+    if (c.type === 'CHECK' || c.type === 'EXCLUDE') {
       const pattern = new RegExp(
         `\\b${colName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
       )
@@ -435,7 +686,7 @@ const renameColumnInTable = (
   table.columns[newName] = { ...existing, name: newName }
 
   for (const [cName, c] of Object.entries(table.constraints)) {
-    if (c.type === 'CHECK') continue
+    if (c.type === 'CHECK' || c.type === 'EXCLUDE') continue
     if (c.columnNames.includes(oldName)) {
       table.constraints[cName] = {
         ...c,
@@ -587,25 +838,11 @@ const BENIGN_ALTER_TABLE_SUBTYPES = new Set([
   'AT_SetUnLogged',
 ])
 
-const extractSnippet = (
-  sql: string,
-  raw: PgRawStmt,
-  baseOffset: number,
-): { readonly snippet: string; readonly line: number } => {
-  const loc = raw.stmt_location ?? 0
-  const len = raw.stmt_len ?? Math.min(200, sql.length - loc)
-  const slice = sql.slice(loc, loc + len).trim()
-  const snippet = slice.length > 160 ? `${slice.slice(0, 157)}...` : slice
-  return {
-    snippet,
-    line: lineNumberAtOffset(sql, loc) + baseOffset,
-  }
-}
-
 const applyStatement = (
   schema: MutableSchema,
   raw: PgRawStmt,
   sql: string,
+  sourceBuf: Buffer,
   sourcePath: string | undefined,
   baseLineOffset: number,
   unparsed: UnparsedStatement[],
@@ -617,6 +854,22 @@ const applyStatement = (
   const [stmtKind, payload] = first
 
   if (BENIGN_STATEMENTS.has(stmtKind)) return
+
+  const stmtStartByte = raw.stmt_location ?? 0
+  const stmtEndByte =
+    raw.stmt_len !== undefined
+      ? Math.min(sourceBuf.length, stmtStartByte + raw.stmt_len)
+      : sourceBuf.length
+  const stmtCtx: StmtContext = {
+    raw,
+    sql,
+    sourceBuf,
+    stmtStartByte,
+    stmtEndByte,
+    sourcePath,
+    baseLineOffset,
+    unparsed,
+  }
 
   switch (stmtKind) {
     case 'CreateStmt': {
@@ -632,9 +885,15 @@ const applyStatement = (
       }
       for (const elt of s.tableElts ?? []) {
         if (elt.ColumnDef)
-          applyColumnDef(schema, table, elt.ColumnDef, implicitFkRefs)
+          applyColumnDef(schema, table, elt.ColumnDef, implicitFkRefs, stmtCtx)
         else if (elt.Constraint)
-          applyTableConstraint(schema, table, elt.Constraint, implicitFkRefs)
+          applyTableConstraint(
+            schema,
+            table,
+            elt.Constraint,
+            implicitFkRefs,
+            stmtCtx,
+          )
       }
       schema.tables[tableName] = table
       return
@@ -654,7 +913,13 @@ const applyStatement = (
         switch (cmd.subtype) {
           case 'AT_AddColumn':
             if (cmd.def?.ColumnDef) {
-              applyColumnDef(schema, table, cmd.def.ColumnDef, implicitFkRefs)
+              applyColumnDef(
+                schema,
+                table,
+                cmd.def.ColumnDef,
+                implicitFkRefs,
+                stmtCtx,
+              )
             }
             break
           case 'AT_DropColumn':
@@ -677,8 +942,26 @@ const applyStatement = (
             if (col && cmd.name) {
               table.columns[cmd.name] = {
                 ...col,
-                default: extractDefaultValue(cmd.def),
+                default: resolveDefaultOrFallback(
+                  cmd.def,
+                  () =>
+                    extractExprSliceAtMinLocation(
+                      sourceBuf,
+                      cmd.def,
+                      stmtStartByte,
+                      stmtEndByte,
+                    ),
+                  stmtCtx,
+                ),
               }
+            }
+            break
+          }
+          case 'AT_DropExpression': {
+            const col = cmd.name ? table.columns[cmd.name] : undefined
+            if (col && cmd.name) {
+              const { generated: _removed, ...rest } = col
+              table.columns[cmd.name] = rest
             }
             break
           }
@@ -706,6 +989,7 @@ const applyStatement = (
                 table,
                 cmd.def.Constraint,
                 implicitFkRefs,
+                stmtCtx,
               )
             }
             break
@@ -713,7 +997,12 @@ const applyStatement = (
             if (cmd.name) delete table.constraints[cmd.name]
             break
           default: {
-            const { snippet, line } = extractSnippet(sql, raw, baseLineOffset)
+            const { snippet, line } = extractSnippet(
+              sourceBuf,
+              sql,
+              raw,
+              baseLineOffset,
+            )
             unparsed.push({
               kind: `AlterTableStmt:${cmd.subtype}`,
               impact: 'may-change-schema',
@@ -755,9 +1044,30 @@ const applyStatement = (
         const el = wrapper.IndexElem
         if (el?.name) cols.push(el.name)
         else if (el?.expr) {
-          const exprText = formatPgExpr(el.expr)
+          const exprText = resolveExprOrFallback(
+            el.expr,
+            () =>
+              extractExprSliceAtMinLocation(
+                sourceBuf,
+                el.expr,
+                stmtStartByte,
+                stmtEndByte,
+              ),
+            'Index:Expr',
+            stmtCtx,
+          )
           if (exprText) cols.push(exprText)
         }
+      }
+      let whereClause: string | undefined
+      if (s.whereClause) {
+        const pred = resolveExprOrFallback(
+          s.whereClause,
+          () => extractIndexWhereSlice(sourceBuf, stmtStartByte, stmtEndByte),
+          'Index:WHERE',
+          stmtCtx,
+        )
+        if (pred) whereClause = pred
       }
       const idxName = s.idxname || `${tableName}_${cols.join('_')}_idx`
       table.indexes[idxName] = {
@@ -765,6 +1075,7 @@ const applyStatement = (
         unique: Boolean(s.unique),
         columns: cols,
         type: s.accessMethod || 'btree',
+        ...(whereClause !== undefined ? { where: whereClause } : {}),
       }
       return
     }
@@ -854,7 +1165,12 @@ const applyStatement = (
     }
 
     default: {
-      const { snippet, line } = extractSnippet(sql, raw, baseLineOffset)
+      const { snippet, line } = extractSnippet(
+        sourceBuf,
+        sql,
+        raw,
+        baseLineOffset,
+      )
       if (NOT_IN_ERD_STATEMENTS.has(stmtKind)) {
         unparsed.push({
           kind: stmtKind,
@@ -964,11 +1280,13 @@ export const parsePostgresSchema: FormatParser = async (
       return
     }
 
+    const singleBuf = Buffer.from(chunk.sql, 'utf8')
     for (const stmt of res.parse_tree?.stmts ?? []) {
       applyStatement(
         mutable,
         stmt,
         chunk.sql,
+        singleBuf,
         options?.sourcePath,
         chunk.startLine - 1,
         unparsed,
@@ -1017,11 +1335,13 @@ export const parsePostgresSchema: FormatParser = async (
 
     if (batchRes?.parse_tree?.stmts) {
       const firstLine = batch[0]?.startLine ?? 1
+      const joinedBuf = Buffer.from(joined, 'utf8')
       for (const stmt of batchRes.parse_tree.stmts) {
         applyStatement(
           mutable,
           stmt,
           joined,
+          joinedBuf,
           options?.sourcePath,
           firstLine - 1,
           unparsed,

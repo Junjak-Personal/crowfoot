@@ -10,6 +10,7 @@ export type Column = {
   readonly type: string
   readonly default: string | number | boolean | null
   readonly check: string | null
+  readonly generated?: string
   readonly notNull: boolean
   readonly comment: string | null
 }
@@ -42,17 +43,25 @@ export type CheckConstraint = {
   readonly detail: string
 }
 
+export type ExcludeConstraint = {
+  readonly type: 'EXCLUDE'
+  readonly name: string
+  readonly detail: string
+}
+
 export type Constraint =
   | PrimaryKey
   | ForeignKey
   | UniqueConstraint
   | CheckConstraint
+  | ExcludeConstraint
 
 export type Index = {
   readonly name: string
   readonly unique: boolean
   readonly columns: readonly string[]
   readonly type: string
+  readonly where?: string
 }
 
 export type Table = {

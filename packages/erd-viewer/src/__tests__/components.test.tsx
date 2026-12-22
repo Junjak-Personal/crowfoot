@@ -237,4 +237,51 @@ describe('erd-viewer React shell components', () => {
     fireEvent.click(screen.getByTestId('cf-drawer-focus-2'))
     expect(onFocus).toHaveBeenCalledWith('auth_hub_1', 2)
   })
+
+  it('displays partial index WHERE predicate in TableDetailDrawer', () => {
+    const { engine } = createMockEngine({ activeTableId: 'auth_hub_1' })
+    const table = doc.tables.find((t) => t.id === 'auth_hub_1')
+    expect(table).toBeDefined()
+    if (!table) return
+
+    const baseTable = fixture.schema.tables['auth_hub_1']
+    expect(baseTable).toBeDefined()
+    if (!baseTable) return
+
+    const schemaWithPartialIdx = {
+      ...fixture.schema,
+      tables: {
+        ...fixture.schema.tables,
+        auth_hub_1: {
+          ...baseTable,
+          indexes: {
+            ...baseTable.indexes,
+            idx_active_only: {
+              name: 'idx_active_only',
+              unique: true,
+              columns: ['id'],
+              type: 'btree',
+              where: 'deleted_at IS NULL',
+            },
+          },
+        },
+      },
+    }
+
+    render(
+      <TableDetailDrawer
+        engine={engine}
+        table={table}
+        schema={schemaWithPartialIdx}
+        relations={doc.relations}
+        onClose={vi.fn()}
+        onSelectTable={vi.fn()}
+        onFocusTable={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByTestId('cf-drawer-indexes').textContent).toContain(
+      'WHERE (deleted_at IS NULL)',
+    )
+  })
 })

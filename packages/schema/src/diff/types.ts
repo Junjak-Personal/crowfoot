@@ -21,6 +21,7 @@ export type ColumnFieldName =
   | 'default'
   | 'comment'
   | 'check'
+  | 'generated'
 
 export type ColumnFieldChange = {
   readonly field: ColumnFieldName
@@ -134,7 +135,14 @@ const primitiveOrNull = v.nullable(
 )
 
 const columnFieldChangeSchema = v.object({
-  field: v.picklist(['type', 'notNull', 'default', 'comment', 'check']),
+  field: v.picklist([
+    'type',
+    'notNull',
+    'default',
+    'comment',
+    'check',
+    'generated',
+  ]),
   before: primitiveOrNull,
   after: primitiveOrNull,
 })
@@ -162,6 +170,7 @@ const constraintTypeSchema = v.picklist([
   'FOREIGN KEY',
   'UNIQUE',
   'CHECK',
+  'EXCLUDE',
 ])
 
 const constraintDiffSchema = v.variant('kind', [

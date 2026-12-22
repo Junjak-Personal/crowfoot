@@ -577,4 +577,100 @@ CREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION f();
       process.chdir(prevCwd)
     }
   })
+
+  it('preserves PostgreSQL expressions, partial index WHERE, and catches expression diffs with --baseline (#12)', async () => {
+    const work = makeTempDir()
+    const baseSql = join(work, 'base.sql')
+    const nextSql = join(work, 'next.sql')
+    const outDir = join(work, 'out')
+
+    writeFileSync(
+      baseSql,
+      `
+CREATE TABLE public.items (
+  id bigint NOT NULL,
+  a integer, b integer, c integer,
+  flag boolean DEFAULT CASE WHEN true THEN true ELSE false END,
+  CONSTRAINT paren_or CHECK ((((a > 0) OR (b > 0)) AND (c > 0))),
+  CONSTRAINT arith CHECK ((((a + b) * c) > 0)),
+  CONSTRAINT any_ck CHECK ((a = ANY (ARRAY[1, 2]))),
+  CONSTRAINT all_ck CHECK ((a <> ALL (ARRAY[1, 2]))),
+  CONSTRAINT distinct_ck CHECK ((a = b)),
+  CONSTRAINT case_ck CHECK (CASE WHEN (a IS NULL) THEN true ELSE (b > 0) END)
+);
+CREATE UNIQUE INDEX items_part ON public.items USING btree (a);
+`,
+      'utf8',
+    )
+
+    writeFileSync(
+      nextSql,
+      `
+CREATE TABLE public.items (
+  id bigint NOT NULL,
+  a integer, b integer, c integer,
+  flag boolean DEFAULT CASE WHEN true THEN true ELSE false END,
+  CONSTRAINT paren_or CHECK ((((a > 0) OR (b > 0)) AND (c > 0))),
+  CONSTRAINT arith CHECK ((((a + b) * c) > 0)),
+  CONSTRAINT any_ck CHECK ((a = ANY (ARRAY[1, 2]))),
+  CONSTRAINT all_ck CHECK ((a <> ALL (ARRAY[1, 2]))),
+  CONSTRAINT distinct_ck CHECK ((a IS DISTINCT FROM b)),
+  CONSTRAINT case_ck CHECK (CASE WHEN (a IS NULL) THEN true ELSE (b > 0) END)
+);
+CREATE UNIQUE INDEX items_part ON public.items USING btree (a) WHERE (b > 0);
+`,
+      'utf8',
+    )
+
+    const report = await runBuildCommand({
+      input: nextSql,
+      baseline: baseSql,
+      outputDir: outDir,
+      strict: true,
+    })
+
+    expect(report.exitCode).toBe(0)
+    expect(report.unparsed).toEqual([])
+    expect(report.diffSummary?.tablesModified).toBe(1)
+
+    const schemaJson = JSON.parse(
+      readFileSync(join(outDir, 'schema.json'), 'utf8'),
+    ) as {
+      tables: {
+        items: {
+          columns: { flag: { default: unknown } }
+          constraints: Record<string, { detail?: string }>
+          indexes: { items_part: { where?: string } }
+        }
+      }
+    }
+    expect(schemaJson.tables.items.columns.flag.default).toBe(
+      'CASE WHEN true THEN true ELSE false END',
+    )
+    expect(schemaJson.tables.items.constraints['distinct_ck']?.detail).toBe(
+      'a IS DISTINCT FROM b',
+    )
+    expect(schemaJson.tables.items.indexes.items_part.where).toBe('b > 0')
+
+    const diffJson = JSON.parse(
+      readFileSync(join(outDir, 'diff.json'), 'utf8'),
+    ) as {
+      tables: {
+        items: {
+          constraints: { name: string; before: string; after: string }[]
+          indexes: { name: string; before: string; after: string }[]
+        }
+      }
+    }
+    expect(diffJson.tables.items.constraints[0]).toMatchObject({
+      name: 'distinct_ck',
+      before: 'CHECK (a = b)',
+      after: 'CHECK (a IS DISTINCT FROM b)',
+    })
+    expect(diffJson.tables.items.indexes[0]).toMatchObject({
+      name: 'items_part',
+      before: 'UNIQUE INDEX (a) USING btree',
+      after: 'UNIQUE INDEX (a) USING btree WHERE (b > 0)',
+    })
+  })
 })

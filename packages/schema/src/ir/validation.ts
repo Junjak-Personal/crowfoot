@@ -14,6 +14,7 @@ export const columnSchema = v.object({
   type: v.string(),
   default: v.nullable(v.union([v.string(), v.number(), v.boolean()])),
   check: v.nullable(v.string()),
+  generated: v.optional(v.string()),
   notNull: v.boolean(),
   comment: v.nullable(v.string()),
 })
@@ -46,11 +47,18 @@ export const checkConstraintSchema = v.object({
   detail: v.pipe(v.string(), v.minLength(1)),
 })
 
+export const excludeConstraintSchema = v.object({
+  type: v.literal('EXCLUDE'),
+  name: v.string(),
+  detail: v.pipe(v.string(), v.minLength(1)),
+})
+
 export const constraintSchema = v.variant('type', [
   primaryKeySchema,
   foreignKeySchema,
   uniqueConstraintSchema,
   checkConstraintSchema,
+  excludeConstraintSchema,
 ])
 
 export const indexSchema = v.object({
@@ -58,6 +66,7 @@ export const indexSchema = v.object({
   unique: v.boolean(),
   columns: v.array(v.string()),
   type: v.string(),
+  where: v.optional(v.string()),
 })
 
 export const tableSchema = v.object({
