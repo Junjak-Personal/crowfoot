@@ -450,4 +450,131 @@ CREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION f();
       JSON.parse(readFileSync(join(outDir, 'memos.json'), 'utf8')),
     ).toEqual(customMemos)
   })
+
+  it('never writes absolute or parent-escaping source paths into schema.json or diff.json', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'schema.sql')
+    const baseSqlPath = join(work, 'baseline.sql')
+    const migDir = join(work, 'migrations')
+    mkdirSync(migDir)
+
+    writeFileSync(sqlPath, V2_SQL, 'utf8')
+    writeFileSync(baseSqlPath, V1_SQL, 'utf8')
+    writeFileSync(
+      join(migDir, '001_init.sql'),
+      'CREATE TABLE accounts (id bigint PRIMARY KEY);',
+      'utf8',
+    )
+    writeFileSync(
+      join(migDir, '002_events.sql'),
+      'CREATE TABLE events (id bigint PRIMARY KEY, account_id bigint REFERENCES accounts(id));',
+      'utf8',
+    )
+
+    // 1. Absolute single file + absolute baseline
+    const singleOut = join(work, 'out-single')
+    const singleReport = await runBuildCommand({
+      input: sqlPath,
+      baseline: baseSqlPath,
+      outputDir: singleOut,
+    })
+    expect(singleReport.exitCode).toBe(0)
+
+    const singleSchema = JSON.parse(
+      readFileSync(join(singleOut, 'schema.json'), 'utf8'),
+    ) as { meta?: { sources?: { path: string; sha256: string }[] } }
+    expect(singleSchema.meta?.sources).toHaveLength(1)
+    expect(singleSchema.meta?.sources?.[0]?.path).toBe('schema.sql')
+    expect(singleSchema.meta?.sources?.[0]?.sha256).toMatch(/^[0-9a-f]{64}$/)
+
+    const diffJson = JSON.parse(
+      readFileSync(join(singleOut, 'diff.json'), 'utf8'),
+    ) as {
+      baselineSources?: { path: string; sha256: string }[]
+      currentSources?: { path: string; sha256: string }[]
+    }
+    expect(diffJson.baselineSources?.[0]?.path).toBe('baseline.sql')
+    expect(diffJson.currentSources?.[0]?.path).toBe('schema.sql')
+
+    // 2. Absolute migration directory: files stay distinct without leaking dir path
+    const migOut = join(work, 'out-mig')
+    const migReport = await runBuildCommand({
+      input: migDir,
+      outputDir: migOut,
+    })
+    expect(migReport.exitCode).toBe(0)
+    const migSchema = JSON.parse(
+      readFileSync(join(migOut, 'schema.json'), 'utf8'),
+    ) as { meta?: { sources?: { path: string; sha256: string }[] } }
+    expect(migSchema.meta?.sources?.map((s) => s.path)).toEqual([
+      '001_init.sql',
+      '002_events.sql',
+    ])
+    for (const s of migSchema.meta?.sources ?? []) {
+      expect(s.sha256).toMatch(/^[0-9a-f]{64}$/)
+    }
+
+    // 3. Rebuilding from a schema.json that already contains an absolute path does not carry it over
+    const legacySchemaPath = join(work, 'legacy-schema.json')
+    writeFileSync(
+      legacySchemaPath,
+      JSON.stringify({
+        ...singleSchema,
+        meta: {
+          sources: [
+            {
+              path: '/home/someone/project/schema.sql',
+              sha256: 'deadbeef'.repeat(8),
+            },
+          ],
+          crowfootVersion: '2.2.0',
+          builtAt: '2026-01-01T00:00:00Z',
+        },
+      }),
+      'utf8',
+    )
+    const rebuiltOut = join(work, 'out-rebuilt')
+    const rebuiltReport = await runBuildCommand({
+      input: legacySchemaPath,
+      outputDir: rebuiltOut,
+    })
+    expect(rebuiltReport.exitCode).toBe(0)
+    const rebuiltText = readFileSync(join(rebuiltOut, 'schema.json'), 'utf8')
+    expect(rebuiltText).not.toContain('/home/someone')
+    expect(rebuiltText).not.toContain(work)
+    const rebuiltSchema = JSON.parse(rebuiltText) as {
+      meta?: { sources?: { path: string; sha256: string }[] }
+    }
+    expect(rebuiltSchema.meta?.sources?.[0]?.path).toBe('legacy-schema.json')
+
+    // 4. Relative path inside cwd stays relative; relative path outside cwd does not leak parent segments
+    const prevCwd = process.cwd()
+    try {
+      const insideDir = join(work, 'repo')
+      const outsideDir = join(work, 'external')
+      mkdirSync(join(insideDir, 'db'), { recursive: true })
+      mkdirSync(outsideDir, { recursive: true })
+      writeFileSync(join(insideDir, 'db', 'schema.sql'), V1_SQL, 'utf8')
+      writeFileSync(join(outsideDir, 'ext.sql'), V1_SQL, 'utf8')
+      process.chdir(insideDir)
+
+      const relInsideOut = join(work, 'out-rel-inside')
+      const relInside = await runBuildCommand({
+        input: './db/schema.sql',
+        outputDir: relInsideOut,
+      })
+      expect(relInside.exitCode).toBe(0)
+      expect(relInside.sources[0]?.path).toBe('db/schema.sql')
+
+      const relOutsideOut = join(work, 'out-rel-outside')
+      const relOutside = await runBuildCommand({
+        input: '../external/ext.sql',
+        outputDir: relOutsideOut,
+      })
+      expect(relOutside.exitCode).toBe(0)
+      expect(relOutside.sources[0]?.path).toBe('ext.sql')
+    } finally {
+      process.chdir(prevCwd)
+    }
+  })
 })

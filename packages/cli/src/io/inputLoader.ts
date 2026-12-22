@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { extname, join, resolve } from 'node:path'
+import { basename, extname, join, relative, resolve } from 'node:path'
 import {
   type InputFormat,
   type ParseError,
@@ -12,6 +12,21 @@ import {
 } from '@crowfoot/schema'
 
 export const CLI_VERSION = '2.2.0'
+
+export const formatSourcePath = (
+  absFilePath: string,
+  fallbackName: string,
+  cwd: string = process.cwd(),
+): string => {
+  const rel = relative(cwd, absFilePath).replaceAll('\\', '/')
+  const segments = rel.split('/').filter(Boolean)
+  const isAbs =
+    rel.startsWith('/') || /^[a-zA-Z]:\//.test(rel) || rel.startsWith('//')
+  if (!rel || isAbs || segments.includes('..')) {
+    return fallbackName
+  }
+  return segments.filter((s) => s !== '.').join('/') || fallbackName
+}
 
 export type LoadedSchemaResult = {
   readonly schema: Schema
@@ -119,9 +134,9 @@ export const loadSchemaInput = async (
     for (const fileName of sqlFiles) {
       const fullPath = join(absPath, fileName)
       const sql = readFileSync(fullPath, 'utf8')
-      const relDisplay = join(inputPath, fileName)
-      migrationInputs.push({ path: relDisplay, sql })
-      sources.push({ path: relDisplay, sha256: sha256(sql) })
+      const displayPath = formatSourcePath(fullPath, fileName)
+      migrationInputs.push({ path: displayPath, sql })
+      sources.push({ path: displayPath, sha256: sha256(sql) })
     }
 
     const res = await parsePostgresMigrations(migrationInputs)
@@ -144,8 +159,11 @@ export const loadSchemaInput = async (
 
   const content = readFileSync(absPath, 'utf8')
   const format = normalized.format ?? inferFormatFromFile(absPath, content)
-  const sources: SchemaSource[] = [{ path: inputPath, sha256: sha256(content) }]
-  const res = await parseSchema(content, format, { sourcePath: inputPath })
+  const displayPath = formatSourcePath(absPath, basename(absPath))
+  const sources: SchemaSource[] = [
+    { path: displayPath, sha256: sha256(content) },
+  ]
+  const res = await parseSchema(content, format, { sourcePath: displayPath })
 
   return {
     schema: {
