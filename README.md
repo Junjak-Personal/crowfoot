@@ -84,13 +84,13 @@ crowfoot erd build \
 
 ### 2. `crowfoot erd arrange`
 
-Computes non-overlapping table coordinates using ELK layered layout + flat orphan packing and shared `LAYOUT_METRICS` SSOT dimensions.
+Computes non-overlapping table coordinates using ELK layered layout + flat orphan packing and shared `LAYOUT_METRICS` SSOT dimensions. When `groups.json` is present in `--layout-dir`, tables are clustered per group so neither group boxes (including headers) nor ungrouped tables overlap.
 
 ```sh
-# Generate / update layout.json preserving existing tint colors
+# Generate / update layout.json preserving existing tint colors (respects groups.json if present)
 crowfoot erd arrange --input ./schema.sql --layout-dir ./erd
 
-# Verify existing layout.json has 0 overlaps and 0 unplaced tables (exits 1 on failure)
+# Verify existing layout.json has 0 table overlaps, 0 group box overlaps, 0 ungrouped intrusions, and 0 unplaced tables
 crowfoot erd arrange --input ./schema.sql --layout-dir ./erd --check --json
 ```
 
@@ -131,6 +131,11 @@ crowfoot init --input ./schema.sql --format postgres --output-dir ./dist --yes
 - **Focused Format Support**: v2.0 supports `postgres`, `tbls`, and `json`. `schemarb`, `prisma`, and `drizzle` parsers have been removed (for those tools, export PostgreSQL DDL or `tbls` JSON and pass it to `crowfoot`).
 - **Flag Compatibility**: `--format liam` emits a deprecation warning and maps to `--format json`.
 - **Flat World Coordinates**: Tables without foreign keys are placed directly in world space alongside connected tables rather than inside a synthetic parent container.
+- **`erd arrange --plan` Removed (Sidecars Are the Source of Truth)**: v2.0 reads `groups.json` directly from `--layout-dir` instead of accepting a separate `--plan plan.json` file.
+  - **Migrating an existing 1.x `plan.json`**: Convert each group entry from `{ id?, name, color?, tables }` to `{ id, name, color?, tableNames }` in `--layout-dir/groups.json`, and run `crowfoot erd arrange --input ./schema.sql --layout-dir ./erd`.
+  - **Creating `groups.json` and `memos.json` in v2.x**:
+    - *In the browser*: open a built site, enable **Edit Mode**, group tables (`⌘G` / `Ctrl+G`) and add sticky memos, copy the Share Link, then run `crowfoot erd from-link "<share-url>" --output-dir ./erd` to write `layout.json`, `groups.json`, and `memos.json`.
+    - *Directly in files*: author or edit `--layout-dir/groups.json` (and optional `memos.json`), run `crowfoot erd arrange --input ./schema.sql --layout-dir ./erd` to compute coordinates, and use `crowfoot erd plan --input ./schema.sql --layout-dir ./erd --update` when the schema changes to prune removed tables and inspect newly added ones.
 
 ---
 

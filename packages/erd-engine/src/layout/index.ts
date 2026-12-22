@@ -1,4 +1,5 @@
 export * from './autoLayout.ts'
 export * from './elkGraph.ts'
+export * from './groupLayout.ts'
 export * from './settleOverlaps.ts'
 export * from './types.ts'

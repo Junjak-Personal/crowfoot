@@ -1,4 +1,7 @@
-import { LAYOUT_METRICS } from '@crowfoot/schema'
+import {
+  computeGroupBoxFromMemberRects,
+  LAYOUT_METRICS,
+} from '@crowfoot/schema'
 import type {
   Box2D,
   ErdGroup,
@@ -161,12 +164,8 @@ export const computeGroupMetrics = (
   measureText: TextMeasurer,
   headerFont: string,
 ): GroupMetrics | null => {
-  let minX = Number.POSITIVE_INFINITY
-  let minY = Number.POSITIVE_INFINITY
-  let maxX = Number.NEGATIVE_INFINITY
-  let maxY = Number.NEGATIVE_INFINITY
+  const memberBoxes: Box2D[] = []
   let changedCount = 0
-  let memberCount = 0
 
   for (const name of group.tableNames) {
     const table = tablesById.get(name)
@@ -174,37 +173,22 @@ export const computeGroupMetrics = (
     const metrics = tableMetricsMap.get(name)
     if (!metrics) continue
 
-    memberCount += 1
+    memberBoxes.push(metrics.box)
     if (table.diff) changedCount += 1
-
-    const { x, y, width, height } = metrics.box
-    if (x < minX) minX = x
-    if (y < minY) minY = y
-    if (x + width > maxX) maxX = x + width
-    if (y + height > maxY) maxY = y + height
   }
 
-  if (memberCount === 0) return null
+  const bounds = computeGroupBoxFromMemberRects(memberBoxes)
+  if (!bounds) return null
 
-  const pad = GEOMETRY_CONSTANTS.GROUP_PADDING
-  const box: Box2D = {
-    x: minX - pad,
-    y: minY - pad,
-    width: maxX - minX + pad * 2,
-    height: maxY - minY + pad * 2,
-  }
-
+  const { box, outerBox } = bounds
   const chipText = group.name || 'Unnamed group'
   const chipW =
     Math.ceil(measureText(chipText, headerFont)) +
     28 +
     (changedCount > 0 ? 34 : 0)
   const headerBox: Box2D = {
-    x: box.x,
-    y:
-      box.y -
-      GEOMETRY_CONSTANTS.GROUP_HEADER_HEIGHT -
-      GEOMETRY_CONSTANTS.GROUP_HEADER_OFFSET_Y,
+    x: outerBox.x,
+    y: outerBox.y,
     width: chipW,
     height: GEOMETRY_CONSTANTS.GROUP_HEADER_HEIGHT,
   }

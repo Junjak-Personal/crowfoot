@@ -164,4 +164,132 @@ describe('crowfoot erd arrange', () => {
     expect(okCheck.unplaced).toHaveLength(0)
     expect(formatArrangeReportHuman(okCheck)).toContain('OK: 5 tables checked')
   })
+
+  it('keeps grouped tables together without group box overlaps and catches overlaps in --check', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'schema.sql')
+    const layoutDir = join(work, 'erd')
+    mkdirSync(layoutDir)
+
+    const issue3Sql = `
+CREATE TABLE users  (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE posts  (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE items  (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id));
+`
+    writeFileSync(sqlPath, issue3Sql, 'utf8')
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'a', name: 'A', tableNames: ['users', 'items'] },
+        { id: 'b', name: 'B', tableNames: ['posts', 'orders'] },
+      ]),
+    )
+    // Flat FK-only layout where group A spans over group B
+    writeFileSync(
+      join(layoutDir, 'layout.json'),
+      JSON.stringify({
+        users: { x: 12, y: 12 },
+        posts: { x: 432, y: 12 },
+        orders: { x: 432, y: 146 },
+        items: { x: 692, y: 146 },
+      }),
+    )
+
+    const badCheck = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(badCheck.exitCode).toBe(1)
+    expect(badCheck.overlaps).toHaveLength(0)
+    expect(badCheck.groupOverlaps).toHaveLength(1)
+    expect(badCheck.groupOverlaps[0]?.a).toBe('a')
+    expect(badCheck.groupOverlaps[0]?.b).toBe('b')
+
+    // Arrange must place each group cleanly with 0 table/group overlaps
+    const arranged = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+    })
+    expect(arranged.exitCode).toBe(0)
+    expect(arranged.overlaps).toHaveLength(0)
+    expect(arranged.groupOverlaps).toHaveLength(0)
+    expect(arranged.ungroupedIntrusions).toHaveLength(0)
+    expect(arranged.groupCount).toBe(2)
+
+    const okCheck = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(okCheck.exitCode).toBe(0)
+    expect(okCheck.groupOverlaps).toHaveLength(0)
+    expect(okCheck.ungroupedIntrusions).toHaveLength(0)
+  })
+
+  it('flags ungrouped tables intruding into group boxes and header collisions in --check', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'schema.sql')
+    const layoutDir = join(work, 'erd')
+    mkdirSync(layoutDir)
+
+    const sql = `
+CREATE TABLE users (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE items (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE posts (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE audit_logs (id uuid PRIMARY KEY, body text NOT NULL);
+`
+    writeFileSync(sqlPath, sql, 'utf8')
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'a', name: 'A', tableNames: ['users', 'items'] },
+        { id: 'b', name: 'B', tableNames: ['posts'] },
+      ]),
+    )
+    // Group A spans x=0..600, y=0..94; audit_logs sits inside group A's backdrop;
+    // Group B's backdrop starts at y=132 (below A's backdrop bottom 122),
+    // but B's header pill extends 36px upward to y=96, overlapping A's backdrop!
+    writeFileSync(
+      join(layoutDir, 'layout.json'),
+      JSON.stringify({
+        users: { x: 0, y: 0 },
+        items: { x: 600, y: 0 },
+        audit_logs: { x: 300, y: 0 },
+        posts: { x: 0, y: 160 },
+      }),
+    )
+
+    const badCheck = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(badCheck.exitCode).toBe(1)
+    expect(badCheck.overlaps).toHaveLength(0)
+    expect(badCheck.groupOverlaps).toHaveLength(1)
+    expect(badCheck.ungroupedIntrusions).toEqual([
+      expect.objectContaining({ table: 'audit_logs', group: 'a' }),
+    ])
+
+    // Arrange resolves both the header collision and the ungrouped intrusion
+    const arranged = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+    })
+    expect(arranged.exitCode).toBe(0)
+    expect(arranged.overlaps).toHaveLength(0)
+    expect(arranged.groupOverlaps).toHaveLength(0)
+    expect(arranged.ungroupedIntrusions).toHaveLength(0)
+
+    const okCheck = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(okCheck.exitCode).toBe(0)
+    expect(okCheck.groupOverlaps).toHaveLength(0)
+    expect(okCheck.ungroupedIntrusions).toHaveLength(0)
+  })
 })

@@ -605,16 +605,17 @@ export class Canvas2DRenderer {
       const fullLabel = `${title}${diffLabel}`
       const textW = ctx.measureText(fullLabel).width
       const padX = Math.round(12 * scale)
-      const padY = Math.round(6 * scale)
       const pillW = textW + padX * 2
-      const pillH = fontSize + padY * 2
+      const pillH = isGroupOnly
+        ? fontSize + Math.round(6 * scale) * 2
+        : Math.round(GEOMETRY_CONSTANTS.GROUP_HEADER_HEIGHT * scale)
 
       const pillX = isGroupOnly
         ? gm.box.x + (gm.box.width - pillW) * 0.5
         : gm.box.x
       const pillY = isGroupOnly
         ? gm.box.y + (gm.box.height - pillH) * 0.5
-        : gm.box.y - pillH - 6 * scale
+        : gm.box.y - pillH - GEOMETRY_CONSTANTS.GROUP_HEADER_OFFSET_Y * scale
 
       ctx.save()
       ctx.fillStyle = isSelected ? tintHex : this.theme.groupChipBg
