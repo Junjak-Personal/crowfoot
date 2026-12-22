@@ -84,8 +84,14 @@ describe('crowfoot erd build', () => {
       readFileSync(join(outDir, 'schema.json'), 'utf8'),
     ) as {
       tables: Record<string, unknown>
+      meta?: { files?: string[] }
     }
     expect(Object.keys(schemaJson.tables).sort()).toEqual(['orders', 'users'])
+    expect(schemaJson.meta?.files).toEqual([
+      'layout.json',
+      'groups.json',
+      'memos.json',
+    ])
   })
 
   it('replays a postgres migration directory in numeric order', async () => {
@@ -255,34 +261,193 @@ describe('crowfoot erd build', () => {
     const human = formatBuildReportHuman(report)
     expect(human).toContain('Diff: +1 ~2 -0 tables')
     expect(human).toContain('diff.json')
+
+    const schemaJson = JSON.parse(
+      readFileSync(join(outDir, 'schema.json'), 'utf8'),
+    ) as { meta?: { files?: string[] } }
+    expect(schemaJson.meta?.files).toEqual([
+      'diff.json',
+      'layout.json',
+      'groups.json',
+      'memos.json',
+    ])
   })
 
-  it('exits with code 1 under --strict when unparsed statements are present', async () => {
+  it('distinguishes harmless not-in-erd statements from schema-changing statements under --strict', async () => {
     const work = makeTempDir()
-    const sqlPath = join(work, 'with_unparsed.sql')
-    const outDir = join(work, 'out')
+    const baseSql = `
+CREATE TABLE users  (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE posts  (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE items  (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id));
+`
+    // Case A: views, functions, triggers are not drawn in an ERD -> --strict passes
+    const caseAPath = join(work, 'case_a.sql')
     writeFileSync(
-      sqlPath,
-      `
-CREATE TABLE users (id bigint PRIMARY KEY);
-CREATE OR REPLACE FUNCTION noop() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
+      caseAPath,
+      `${baseSql}
+CREATE VIEW user_names AS SELECT id, name FROM users;
+CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+CREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION f();
 `,
       'utf8',
     )
 
-    const nonStrict = await runBuildCommand({
-      input: sqlPath,
-      outputDir: outDir,
-    })
-    expect(nonStrict.unparsed.length).toBeGreaterThan(0)
-    expect(nonStrict.exitCode).toBe(0)
-
-    const strict = await runBuildCommand({
-      input: sqlPath,
-      outputDir: outDir,
+    const strictCaseA = await runBuildCommand({
+      input: caseAPath,
+      outputDir: join(work, 'out_a'),
       strict: true,
     })
-    expect(strict.unparsed.length).toBeGreaterThan(0)
-    expect(strict.exitCode).toBe(1)
+    expect(strictCaseA.unparsed).toHaveLength(3)
+    expect(strictCaseA.unparsed.every((u) => u.impact === 'not-in-erd')).toBe(
+      true,
+    )
+    expect(strictCaseA.exitCode).toBe(0)
+
+    // Case B: DO block with dynamic DDL may change tables -> --strict fails
+    const migDir = join(work, 'migrations')
+    mkdirSync(migDir)
+    writeFileSync(join(migDir, 'V1__init.sql'), baseSql, 'utf8')
+    writeFileSync(
+      join(migDir, 'V2__do.sql'),
+      `DO $$ BEGIN EXECUTE 'ALTER TABLE items ADD COLUMN user_id uuid REFERENCES users(id)'; END $$;`,
+      'utf8',
+    )
+
+    const nonStrictCaseB = await runBuildCommand({
+      input: migDir,
+      outputDir: join(work, 'out_b_nonstrict'),
+    })
+    expect(nonStrictCaseB.unparsed).toHaveLength(1)
+    expect(nonStrictCaseB.unparsed[0]?.kind).toBe('DoStmt')
+    expect(nonStrictCaseB.unparsed[0]?.impact).toBe('may-change-schema')
+    expect(nonStrictCaseB.exitCode).toBe(0)
+
+    const strictCaseB = await runBuildCommand({
+      input: migDir,
+      outputDir: join(work, 'out_b_strict'),
+      strict: true,
+    })
+    expect(strictCaseB.unparsed).toHaveLength(1)
+    expect(strictCaseB.exitCode).toBe(1)
+  })
+
+  it('warns on unknown sidecar colour keys while accepting mapped v1 colours silently', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'schema.sql')
+    const layoutDir = join(work, 'erd')
+    const outDir = join(work, 'out')
+    mkdirSync(layoutDir)
+    writeFileSync(sqlPath, V1_SQL, 'utf8')
+
+    writeFileSync(
+      join(layoutDir, 'layout.json'),
+      JSON.stringify({
+        users: { x: 0, y: 0, color: 'blue' },
+        orders: { x: 400, y: 0, color: 'chartreuse' },
+      }),
+    )
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'a', name: 'A', color: 'mint', tableNames: ['users'] },
+        { id: 'b', name: 'B', color: 'magenta', tableNames: ['orders'] },
+      ]),
+    )
+    writeFileSync(
+      join(layoutDir, 'memos.json'),
+      JSON.stringify([
+        {
+          id: 'm1',
+          text: 'Hi',
+          x: 0,
+          y: 300,
+          width: 200,
+          height: 100,
+          color: 'sand',
+        },
+      ]),
+    )
+
+    const report = await runBuildCommand({
+      input: sqlPath,
+      layoutDir,
+      outputDir: outDir,
+    })
+
+    expect(report.exitCode).toBe(0)
+    expect(
+      report.warnings.some(
+        (w) => w.includes('layout.json') && w.includes('chartreuse'),
+      ),
+    ).toBe(true)
+    expect(
+      report.warnings.some(
+        (w) => w.includes('groups.json') && w.includes('magenta'),
+      ),
+    ).toBe(true)
+    expect(report.warnings.some((w) => w.includes('blue'))).toBe(false)
+    expect(report.warnings.some((w) => w.includes('mint'))).toBe(false)
+    expect(report.warnings.some((w) => w.includes('sand'))).toBe(false)
+  })
+
+  it('writes empty default sidecars when absent, preserves existing sidecars on rebuild, and clears stale diff.json when rebuilt without --baseline', async () => {
+    const work = makeTempDir()
+    const v1Path = join(work, 'v1.sql')
+    const v2Path = join(work, 'v2.sql')
+    const outDir = join(work, 'dist')
+    writeFileSync(v1Path, V1_SQL, 'utf8')
+    writeFileSync(v2Path, V2_SQL, 'utf8')
+
+    // 1. Initial build with --baseline and no --layout-dir
+    const withBaseline = await runBuildCommand({
+      input: v2Path,
+      baseline: v1Path,
+      outputDir: outDir,
+    })
+    expect(withBaseline.exitCode).toBe(0)
+    expect(existsSync(join(outDir, 'diff.json'))).toBe(true)
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'layout.json'), 'utf8')),
+    ).toEqual({})
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'groups.json'), 'utf8')),
+    ).toEqual([])
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'memos.json'), 'utf8')),
+    ).toEqual([])
+
+    // 2. Post-build sidecar copy into dist/
+    const customLayout = { users: { x: 123, y: 456 } }
+    const customGroups = [{ id: 'g1', name: 'Core', tableNames: ['users'] }]
+    const customMemos = [
+      { id: 'm1', text: 'Pinned', x: 10, y: 20, width: 200, height: 100 },
+    ]
+    writeFileSync(join(outDir, 'layout.json'), JSON.stringify(customLayout))
+    writeFileSync(join(outDir, 'groups.json'), JSON.stringify(customGroups))
+    writeFileSync(join(outDir, 'memos.json'), JSON.stringify(customMemos))
+
+    // 3. Rebuild into the same dist/ WITHOUT --baseline and WITHOUT --layout-dir
+    const rebuilt = await runBuildCommand({
+      input: v2Path,
+      outputDir: outDir,
+    })
+    expect(rebuilt.exitCode).toBe(0)
+    // Stale diff.json must not remain or be listed in schema.json meta.files
+    expect(existsSync(join(outDir, 'diff.json'))).toBe(false)
+    const schemaJson = JSON.parse(
+      readFileSync(join(outDir, 'schema.json'), 'utf8'),
+    ) as { meta?: { files?: string[] } }
+    expect(schemaJson.meta?.files).not.toContain('diff.json')
+    // Existing sidecars in dist/ must NOT be overwritten or deleted
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'layout.json'), 'utf8')),
+    ).toEqual(customLayout)
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'groups.json'), 'utf8')),
+    ).toEqual(customGroups)
+    expect(
+      JSON.parse(readFileSync(join(outDir, 'memos.json'), 'utf8')),
+    ).toEqual(customMemos)
   })
 })

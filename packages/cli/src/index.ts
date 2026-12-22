@@ -68,7 +68,7 @@ export const createProgram = (): Command => {
     .option('--json', 'Emit machine-readable JSON report on stdout')
     .option(
       '--strict',
-      'Exit with code 1 if any unparsed statements were encountered',
+      'Exit with code 1 if any unparsed statements that may change tables/schema are encountered',
     )
     .action(async (opts) => {
       const report = await runBuildCommand({

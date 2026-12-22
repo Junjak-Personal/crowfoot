@@ -58,6 +58,9 @@ const fetchOptionalJson = async (url: string): Promise<unknown | null> => {
   }
 }
 
+export const shouldFetchDiff = (schema: Schema): boolean =>
+  schema.meta?.files === undefined || schema.meta.files.includes('diff.json')
+
 export const StaticSiteApp = () => {
   const [state, setState] = useState<SiteState>({ status: 'loading' })
   const engineRef = useRef<ErdEngine | null>(null)
@@ -71,21 +74,22 @@ export const StaticSiteApp = () => {
 
     const loadAll = async () => {
       try {
-        const [rawSchema, rawDiff, rawLayout, rawGroups, rawMemos] =
-          await Promise.all([
-            fetchRequiredJson('./schema.json'),
-            fetchOptionalJson('./diff.json'),
-            fetchOptionalJson('./layout.json'),
-            fetchOptionalJson('./groups.json'),
-            fetchOptionalJson('./memos.json'),
-          ])
-
+        const rawSchema = await fetchRequiredJson('./schema.json')
         const schemaResult = validateSchema(rawSchema)
         if (!schemaResult.ok) {
           throw new Error(
             `Invalid schema.json: ${schemaResult.issues.join('; ')}`,
           )
         }
+
+        const [rawDiff, rawLayout, rawGroups, rawMemos] = await Promise.all([
+          shouldFetchDiff(schemaResult.value)
+            ? fetchOptionalJson('./diff.json')
+            : Promise.resolve(null),
+          fetchOptionalJson('./layout.json'),
+          fetchOptionalJson('./groups.json'),
+          fetchOptionalJson('./memos.json'),
+        ])
 
         const diffResult = rawDiff !== null ? parseDiffDocument(rawDiff) : null
         const layoutResult =
@@ -95,15 +99,28 @@ export const StaticSiteApp = () => {
         const memosResult =
           rawMemos !== null ? parseMemosDocument(rawMemos) : null
 
+        const layout =
+          layoutResult?.ok && Object.keys(layoutResult.value).length > 0
+            ? layoutResult.value
+            : undefined
+        const groups =
+          groupsResult?.ok && groupsResult.value.length > 0
+            ? groupsResult.value
+            : undefined
+        const memos =
+          memosResult?.ok && memosResult.value.length > 0
+            ? memosResult.value
+            : undefined
+
         if (cancelled) return
         setState({
           status: 'ready',
           data: {
             schema: schemaResult.value,
             diff: diffResult?.ok ? diffResult.value : undefined,
-            layout: layoutResult?.ok ? layoutResult.value : undefined,
-            groups: groupsResult?.ok ? groupsResult.value : undefined,
-            memos: memosResult?.ok ? memosResult.value : undefined,
+            layout,
+            groups,
+            memos,
           },
         })
       } catch (error) {

@@ -1,13 +1,21 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  collectUnknownTintColors,
   diffSchemas,
   extractRelationships,
+  type Schema,
   type SchemaDiffDocument,
   type UnparsedStatement,
 } from '@crowfoot/schema'
-import { loadSchemaInput } from '../io/inputLoader.ts'
-import { copySidecars, writeJsonFile } from '../io/sidecars.ts'
+import { CLI_VERSION, loadSchemaInput } from '../io/inputLoader.ts'
+import {
+  copySidecars,
+  ensureDefaultSidecars,
+  readOptionalJsonFile,
+  SIDECAR_FILES,
+  writeJsonFile,
+} from '../io/sidecars.ts'
 import { copyStaticSite } from '../io/staticSite.ts'
 
 export type BuildCommandOptions = {
@@ -70,14 +78,53 @@ export const runBuildCommand = async (
   mkdirSync(outputDir, { recursive: true })
   const siteCopied = copyStaticSite(outputDir)
 
-  writeJsonFile(join(outputDir, 'schema.json'), loaded.schema)
   if (diffDoc) {
     writeJsonFile(join(outputDir, 'diff.json'), diffDoc)
+  } else {
+    rmSync(join(outputDir, 'diff.json'), { force: true })
   }
 
-  const copiedSidecars = options.layoutDir
-    ? copySidecars(resolve(options.layoutDir), outputDir)
+  const resolvedLayoutDir = options.layoutDir
+    ? resolve(options.layoutDir)
+    : null
+  const copiedSidecars = resolvedLayoutDir
+    ? copySidecars(resolvedLayoutDir, outputDir)
     : []
+
+  ensureDefaultSidecars(outputDir)
+
+  const optionalFiles: string[] = diffDoc
+    ? ['diff.json', ...SIDECAR_FILES]
+    : [...SIDECAR_FILES]
+
+  const schemaWithFiles: Schema = {
+    ...loaded.schema,
+    meta: {
+      sources: loaded.schema.meta?.sources ?? loaded.sources,
+      crowfootVersion: loaded.schema.meta?.crowfootVersion ?? CLI_VERSION,
+      builtAt: loaded.schema.meta?.builtAt ?? new Date().toISOString(),
+      files: optionalFiles,
+    },
+  }
+  writeJsonFile(join(outputDir, 'schema.json'), schemaWithFiles)
+
+  if (resolvedLayoutDir) {
+    const sidecarKinds = [
+      ['layout.json', 'layout'],
+      ['groups.json', 'groups'],
+      ['memos.json', 'memos'],
+    ] as const
+    for (const [fileName, kind] of sidecarKinds) {
+      if (!copiedSidecars.includes(fileName)) continue
+      const raw = readOptionalJsonFile(join(resolvedLayoutDir, fileName))
+      const unknownColors = collectUnknownTintColors(raw, kind)
+      if (unknownColors.length > 0) {
+        warnings.push(
+          `Unknown colour key(s) in ${fileName}: ${unknownColors.join(', ')} (ignored)`,
+        )
+      }
+    }
+  }
 
   const tables = Object.values(loaded.schema.tables)
   const columns = tables.reduce((n, t) => n + Object.keys(t.columns).length, 0)
@@ -89,7 +136,12 @@ export const runBuildCommand = async (
   const relationships = extractRelationships(loaded.schema).length
 
   const hasFatalErrors = loaded.errors.length > 0
-  const failedStrict = Boolean(options.strict && loaded.unparsed.length > 0)
+  const schemaChangingUnparsed = loaded.unparsed.filter(
+    (u) => u.impact === 'may-change-schema',
+  )
+  const failedStrict = Boolean(
+    options.strict && schemaChangingUnparsed.length > 0,
+  )
   const exitCode = hasFatalErrors || failedStrict ? 1 : 0
 
   return {
@@ -133,7 +185,13 @@ export const formatBuildReportHuman = (report: BuildReport): string => {
     lines.push(`  Sidecars copied: ${report.copiedSidecars.join(', ')}`)
   }
   if (report.unparsed.length > 0) {
-    lines.push(`  Unparsed statements: ${report.unparsed.length}`)
+    const mayChangeCount = report.unparsed.filter(
+      (u) => u.impact === 'may-change-schema',
+    ).length
+    const notInErdCount = report.unparsed.length - mayChangeCount
+    lines.push(
+      `  Unparsed statements: ${report.unparsed.length} (${mayChangeCount} may change schema, ${notInErdCount} not drawn in ERD)`,
+    )
   }
   if (report.errors.length > 0) {
     lines.push(`  Errors: ${report.errors.length}`)

@@ -87,6 +87,7 @@ export const schemaMetaSchema = v.object({
   sources: v.array(schemaSourceSchema),
   crowfootVersion: v.string(),
   builtAt: v.string(),
+  files: v.optional(v.array(v.string())),
 })
 
 export const schemaDocumentSchema = v.object({

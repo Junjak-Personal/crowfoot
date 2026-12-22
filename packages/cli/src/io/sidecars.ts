@@ -5,7 +5,7 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   type GroupsDocument,
   type LayoutDocument,
@@ -66,15 +66,42 @@ export const readOptionalMemos = (dir: string): MemosDocument | null => {
 
 export const copySidecars = (fromDir: string, toDir: string): string[] => {
   mkdirSync(toDir, { recursive: true })
+  const sameDir = resolve(fromDir) === resolve(toDir)
   const copied: string[] = []
   for (const name of SIDECAR_FILES) {
     const src = join(fromDir, name)
     if (existsSync(src)) {
-      copyFileSync(src, join(toDir, name))
+      if (!sameDir) {
+        copyFileSync(src, join(toDir, name))
+      }
       copied.push(name)
     }
   }
   return copied
+}
+
+const DEFAULT_SIDECAR_CONTENTS: Readonly<
+  Record<(typeof SIDECAR_FILES)[number], unknown>
+> = {
+  'layout.json': {},
+  'groups.json': [],
+  'memos.json': [],
+}
+
+/**
+ * Writes empty sidecar JSON documents for any sidecar not already present in
+ * `outputDir` so the static viewer can always fetch sidecars without 404s
+ * while still reading sidecars added or updated after `erd build`.
+ * Existing sidecars in `outputDir` are never overwritten.
+ */
+export const ensureDefaultSidecars = (outputDir: string): void => {
+  mkdirSync(outputDir, { recursive: true })
+  for (const name of SIDECAR_FILES) {
+    const dst = join(outputDir, name)
+    if (!existsSync(dst)) {
+      writeJsonFile(dst, DEFAULT_SIDECAR_CONTENTS[name])
+    }
+  }
 }
 
 export const writeServeJson = (outputDir: string): void => {

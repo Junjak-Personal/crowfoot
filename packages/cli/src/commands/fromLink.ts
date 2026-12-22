@@ -5,7 +5,7 @@ import {
   type GroupEntry,
   type LayoutEntry,
   type MemoEntry,
-  TINT_COLOR_KEYS,
+  resolveTintColor,
   type TintColorKey,
 } from '@crowfoot/schema'
 import {
@@ -36,10 +36,8 @@ type RecordDiff<T> = {
   readonly removed?: readonly string[]
 }
 
-const VALID_TINTS: ReadonlySet<string> = new Set(TINT_COLOR_KEYS)
-
 const toTint = (value: string | undefined): TintColorKey | undefined =>
-  value && VALID_TINTS.has(value) ? (value as TintColorKey) : undefined
+  value ? resolveTintColor(value) : undefined
 
 /** Encodes a string using deflate + URL-safe base64 (v1/v2 URL query contract). */
 export const encodeCompressedQueryParam = (value: string): string =>

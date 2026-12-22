@@ -167,6 +167,12 @@ describe('Clean-room PostgreSQL parser', () => {
     expect(kinds).toContain('DoStmt')
     expect(kinds).toContain('ViewStmt')
     expect(kinds).toContain('SYNTAX_ERROR')
+
+    const doStmt = res.unparsed.find((u) => u.kind === 'DoStmt')
+    const viewStmt = res.unparsed.find((u) => u.kind === 'ViewStmt')
+    expect(doStmt?.impact).toBe('may-change-schema')
+    expect(doStmt?.reason).toMatch(/tables|columns|foreign keys/i)
+    expect(viewStmt?.impact).toBe('not-in-erd')
   })
 
   it('parses the repository demo/schema.sql fixture with full table, column, FK, index, and enum coverage', async () => {

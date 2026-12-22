@@ -100,16 +100,59 @@ export const TINT_COLOR_KEYS = [
 
 export type TintColorKey = (typeof TINT_COLOR_KEYS)[number]
 
+/**
+ * Maps v1.x sidecar colour keys that were renamed or merged in the v2 palette
+ * to their closest v2 equivalents so v1 sidecars load without manual migration.
+ */
+export const V1_TINT_COLOR_ALIASES: Readonly<Record<string, TintColorKey>> = {
+  red: 'rose',
+  yellow: 'gold',
+  blue: 'indigo',
+  mint: 'green',
+  sand: 'gold',
+} as const
+
+export const resolveTintColor = (value: string): TintColorKey | undefined => {
+  if ((TINT_COLOR_KEYS as readonly string[]).includes(value)) {
+    return value as TintColorKey
+  }
+  return V1_TINT_COLOR_ALIASES[value]
+}
+
+export const collectUnknownTintColors = (
+  raw: unknown,
+  kind: 'layout' | 'groups' | 'memos',
+): string[] => {
+  const unknown = new Set<string>()
+  const inspectEntry = (entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return
+    const color = (entry as { color?: unknown }).color
+    if (typeof color === 'string' && resolveTintColor(color) === undefined) {
+      unknown.add(color)
+    }
+  }
+
+  if (kind === 'layout') {
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      for (const entry of Object.values(raw as Record<string, unknown>)) {
+        inspectEntry(entry)
+      }
+    }
+  } else if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      inspectEntry(entry)
+    }
+  }
+
+  return Array.from(unknown).sort()
+}
+
 export const tintColorSchema = v.picklist(TINT_COLOR_KEYS)
 
 const optionalTintSchema = v.optional(
   v.pipe(
     v.string(),
-    v.transform((val): TintColorKey | undefined =>
-      (TINT_COLOR_KEYS as readonly string[]).includes(val)
-        ? (val as TintColorKey)
-        : undefined,
-    ),
+    v.transform((val): TintColorKey | undefined => resolveTintColor(val)),
   ),
 )
 
