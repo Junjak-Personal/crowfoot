@@ -12,6 +12,40 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.1.0
+
+### Added
+
+- **`erd arrange` lays tables out by group.** With a `groups.json` in
+  `--layout-dir`, each group's tables are placed together, group boxes do not
+  overlap, and ungrouped tables stay outside every box. The viewer's automatic
+  layout and Tidy Up do the same. Without groups, the layout is unchanged.
+- **`erd arrange --check` fails on overlapping group boxes**, and on an ungrouped
+  table sitting inside one. `--json` gains `groupCount`, `groupOverlaps` and
+  `ungroupedIntrusions`. A layout that passed in 2.0.0 can fail now; run
+  `erd arrange` again to fix it.
+
+### Changed
+
+- **`erd build --strict` fails only on statements that may change the diagram.**
+  Each unparsed statement now carries an `impact`: `not-in-erd` (views,
+  functions, triggers, policies, rules) or `may-change-schema` (`DO` blocks,
+  unsupported `ALTER TABLE` forms, syntax errors). Only the second fails, so a
+  `pg_dump --schema-only` file that contains views now passes.
+- **`erd build` always writes `layout.json`, `groups.json` and `memos.json`**,
+  empty when there is nothing to put in them. Files already in the output
+  directory are kept. A build without `--baseline` removes a `diff.json` left by
+  an earlier build.
+
+### Fixed
+
+- **Colours from v1 sidecars were lost.** `red`, `yellow`, `blue`, `mint` and
+  `sand` now map to `rose`, `gold`, `indigo`, `green` and `gold`. `erd build`
+  warns about a colour name it does not know.
+- **The browser console logged 404s for optional files that were never built.**
+  Layout files added after the build, by `erd arrange` or by copying them in,
+  are still picked up.
+
 ## 2.0.0
 
 A complete Clean-room rewrite built around a custom Canvas2D ERD engine, first-class
