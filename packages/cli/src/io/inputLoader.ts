@@ -11,7 +11,7 @@ import {
   type UnparsedStatement,
 } from '@crowfoot/schema'
 
-export const CLI_VERSION = '2.1.0'
+export const CLI_VERSION = '2.2.0'
 
 export type LoadedSchemaResult = {
   readonly schema: Schema

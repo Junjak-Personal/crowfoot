@@ -12,6 +12,8 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.2.0
+
 ### Added
 
 - **`erd plan` reports ungrouped and duplicate group tables, and gains `--check`.**
