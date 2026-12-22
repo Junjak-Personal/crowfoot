@@ -12,6 +12,21 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+### Added
+
+- **Partial index predicates (`WHERE`), generated column expressions, and `EXCLUDE` constraints in PostgreSQL DDL.**
+  `schema.json` adds optional `where` on indexes, optional `generated` on columns, and `EXCLUDE` constraint entries. Older `schema.json` files without those fields continue to load unchanged. Partial index predicates appear in the table detail drawer, round-trip through the PostgreSQL deparser, and participate in `--baseline` diffs.
+
+### Fixed
+
+- **PostgreSQL expressions no longer change meaning or disappear in `schema.json`.**
+  Expression formatting now preserves operator precedence and right-hand grouping (such as `(a > 0 OR b > 0) AND c > 0`, `(a + b) * c > 0`, `a - (b - c)`, `a / (b * c)`), handles `ANY` / `ALL`, `IS [NOT] DISTINCT FROM`, `[NOT] BETWEEN [SYMMETRIC]`, `[NOT] LIKE` / `ILIKE` / `SIMILAR TO`, `NULLIF`, `IS [NOT] TRUE` / `FALSE` / `UNKNOWN`, `CASE`, `COLLATE`, array subscripts/slices, aggregate `DISTINCT` / `ORDER BY` / `FILTER`, quoted identifiers, and negative integer literals. Expressions that cannot be formatted into equivalent SQL fall back to their source slice; if neither succeeds, they are reported in `unparsed` with `impact: 'may-change-schema'` so `--strict` exits `1`.
+  - *Upgrade note for `--baseline`*: comparing a newly built schema against a `schema.json` produced by v2.2.0 or earlier may report diffs on existing `CHECK` constraints, defaults, or partial indexes whose expressions were previously misformatted or omitted (for example `= ANY (ARRAY[...])` previously written as `= ARRAY[...]`, or partial index `WHERE` clauses).
+- **Collapsed table boxes at low zoom no longer overlap neighbours or leave their group.**
+  Collapsed boxes now stay strictly within each table's laid-out width and height at every zoom level, long table names wrap cleanly across up to two lines at identifier separators before truncating, and pointer hit-testing and marquee selection match the drawn collapsed box. Existing `layout.json` files need no re-arrangement.
+- **`schema.json` and `diff.json` no longer publish absolute or parent-escaping input paths.**
+  Inputs outside the current working directory are recorded by filename (preserving distinct filenames across migration directories and leaving `sha256` unchanged), relative paths inside the working directory stay relative, and rebuilding from an older `schema.json` that contains absolute paths does not carry them over.
+
 ## 2.2.0
 
 ### Added
