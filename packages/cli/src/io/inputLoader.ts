@@ -11,7 +11,7 @@ import {
   type UnparsedStatement,
 } from '@crowfoot/schema'
 
-export const CLI_VERSION = '2.2.0'
+export const CLI_VERSION = '2.3.0'
 
 export const formatSourcePath = (
   absFilePath: string,

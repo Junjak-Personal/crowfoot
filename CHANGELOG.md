@@ -12,6 +12,8 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.3.0
+
 ### Added
 
 - **Partial index predicates (`WHERE`), generated column expressions, and `EXCLUDE` constraints in PostgreSQL DDL.**
