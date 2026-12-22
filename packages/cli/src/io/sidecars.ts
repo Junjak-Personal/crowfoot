@@ -64,6 +64,50 @@ export const readOptionalMemos = (dir: string): MemosDocument | null => {
   return res.ok ? res.value : null
 }
 
+const readStrictJsonFile = (
+  filePath: string,
+  fileName: string,
+): unknown | null => {
+  if (!existsSync(filePath)) return null
+  const text = readFileSync(filePath, 'utf8')
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`Failed to parse ${fileName}: ${detail}`)
+  }
+}
+
+export const readStrictLayout = (dir: string): LayoutDocument | null => {
+  const raw = readStrictJsonFile(join(dir, 'layout.json'), 'layout.json')
+  if (raw === null) return null
+  const res = parseLayoutDocument(raw)
+  if (!res.ok) {
+    throw new Error(`Invalid layout.json: ${res.issues.join('; ')}`)
+  }
+  return res.value
+}
+
+export const readStrictGroups = (dir: string): GroupsDocument | null => {
+  const raw = readStrictJsonFile(join(dir, 'groups.json'), 'groups.json')
+  if (raw === null) return null
+  const res = parseGroupsDocument(raw)
+  if (!res.ok) {
+    throw new Error(`Invalid groups.json: ${res.issues.join('; ')}`)
+  }
+  return res.value
+}
+
+export const readStrictMemos = (dir: string): MemosDocument | null => {
+  const raw = readStrictJsonFile(join(dir, 'memos.json'), 'memos.json')
+  if (raw === null) return null
+  const res = parseMemosDocument(raw)
+  if (!res.ok) {
+    throw new Error(`Invalid memos.json: ${res.issues.join('; ')}`)
+  }
+  return res.value
+}
+
 export const copySidecars = (fromDir: string, toDir: string): string[] => {
   mkdirSync(toDir, { recursive: true })
   const sameDir = resolve(fromDir) === resolve(toDir)

@@ -86,7 +86,7 @@ crowfoot erd build \
 
 ### 2. `crowfoot erd arrange`
 
-Computes non-overlapping table coordinates using ELK layered layout + flat orphan packing and shared `LAYOUT_METRICS` SSOT dimensions. When `groups.json` is present in `--layout-dir`, tables are clustered per group so neither group boxes (including headers) nor ungrouped tables overlap.
+Computes non-overlapping table coordinates using ELK layered layout + flat orphan packing and shared `LAYOUT_METRICS` SSOT dimensions. When `groups.json` is present in `--layout-dir`, tables are clustered per group so neither group boxes (including headers) nor ungrouped tables overlap. If `groups.json` references table names not found in the schema, `erd arrange` prints a warning to `stderr` (leaving ungrouped tables allowed without warning).
 
 ```sh
 # Generate / update layout.json preserving existing tint colors (respects groups.json if present)
@@ -98,11 +98,14 @@ crowfoot erd arrange --input ./schema.sql --layout-dir ./erd --check --json
 
 ### 3. `crowfoot erd plan`
 
-Compares the current schema against existing `schema.json`, `layout.json`, `groups.json`, and `memos.json` to report new, removed, orphan, unplaced, and stale entries.
+Compares the current schema against existing `schema.json`, `layout.json`, `groups.json`, and `memos.json` to report new, removed, orphan, unplaced, stale, ungrouped (`ungroupedTables`), and duplicate (`duplicateGroupTables`) entries.
 
 ```sh
-crowfoot erd plan --input ./schema.sql --layout-dir ./erd [--update] [--json]
+crowfoot erd plan --input ./schema.sql --layout-dir ./erd [--check | --update] [--json]
 ```
+
+- `--check`: exits with code `1` (without writing files) if `groups.json` has any stale, ungrouped, or duplicate table entries; passes with code `0` when `groups.json` is absent or empty. Cannot be combined with `--update`.
+- `--update`: updates `schema.json` and prunes stale entries from `layout.json` and `groups.json`. If a non-empty `groups.json` or `layout.json` has zero table names matching the schema (for example, missing a schema prefix), `--update` aborts with code `1` and leaves all files unchanged.
 
 ### 4. `crowfoot erd from-link`
 
