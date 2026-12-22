@@ -292,4 +292,66 @@ CREATE TABLE audit_logs (id uuid PRIMARY KEY, body text NOT NULL);
     expect(okCheck.groupOverlaps).toHaveLength(0)
     expect(okCheck.ungroupedIntrusions).toHaveLength(0)
   })
+
+  it('warns when groups.json names tables missing from schema without warning on ungrouped tables (#9)', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'shop.sql')
+    const layoutDir = join(work, 'erd')
+    mkdirSync(layoutDir)
+
+    writeFileSync(
+      sqlPath,
+      `
+CREATE SCHEMA shop;
+CREATE TABLE shop.users (id uuid PRIMARY KEY);
+CREATE TABLE shop.orders (id uuid PRIMARY KEY, user_id uuid REFERENCES shop.users(id));
+CREATE TABLE shop.refunds (id uuid PRIMARY KEY, order_id uuid REFERENCES shop.orders(id));
+`,
+      'utf8',
+    )
+
+    // Unknown names (prefix mismatch): warn with count + example, keep exitCode 0 & layout behavior
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'g1', name: 'Sales', tableNames: ['users', 'orders', 'refunds'] },
+      ]),
+      'utf8',
+    )
+
+    const mismatchArrange = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+    })
+    expect(mismatchArrange.exitCode).toBe(0)
+    expect(mismatchArrange.groupCount).toBe(0)
+    expect(mismatchArrange.warnings).toHaveLength(1)
+    expect(mismatchArrange.warnings[0]).toContain('3')
+    expect(mismatchArrange.warnings[0]).toContain('users')
+
+    const mismatchCheck = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+      check: true,
+    })
+    expect(mismatchCheck.exitCode).toBe(0)
+    expect(mismatchCheck.warnings).toHaveLength(1)
+
+    // Valid group names with an ungrouped table (shop.refunds): NO warning
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'g1', name: 'Sales', tableNames: ['shop.users', 'shop.orders'] },
+      ]),
+      'utf8',
+    )
+
+    const ungroupedArrange = await runArrangeCommand({
+      input: sqlPath,
+      layoutDir,
+    })
+    expect(ungroupedArrange.exitCode).toBe(0)
+    expect(ungroupedArrange.groupCount).toBe(1)
+    expect(ungroupedArrange.warnings).toEqual([])
+  })
 })

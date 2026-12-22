@@ -105,6 +105,10 @@ export const createProgram = (): Command => {
       'dist',
     )
     .option(
+      '--check',
+      'Verify groups.json has no stale, ungrouped, or duplicate tables (exit 1 on failure)',
+    )
+    .option(
       '--update',
       'Update schema.json and prune removed tables from layout.json/groups.json',
     )
@@ -114,14 +118,21 @@ export const createProgram = (): Command => {
         input: opts.input,
         format: opts.format,
         layoutDir: opts.layoutDir,
+        check: Boolean(opts.check),
         update: Boolean(opts.update),
         json: Boolean(opts.json),
       })
       if (opts.json) {
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+        for (const err of report.errors) {
+          process.stderr.write(`Error: ${err}\n`)
+        }
+      } else if (report.errors.length > 0) {
+        process.stderr.write(`${formatPlanReportHuman(report)}\n`)
       } else {
         process.stdout.write(`${formatPlanReportHuman(report)}\n`)
       }
+      if (report.exitCode !== 0) process.exitCode = report.exitCode
     })
 
   erd
@@ -152,6 +163,9 @@ export const createProgram = (): Command => {
         check: Boolean(opts.check),
         json: Boolean(opts.json),
       })
+      for (const w of report.warnings) {
+        process.stderr.write(`${w}\n`)
+      }
       if (opts.json) {
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
       } else {

@@ -35,10 +35,28 @@ export type ArrangeReport = {
   readonly overlaps: readonly OverlapPair[]
   readonly groupOverlaps: readonly GroupOverlapPair[]
   readonly ungroupedIntrusions: readonly UngroupedIntrusion[]
+  readonly warnings: readonly string[]
   readonly connectedCount?: number
   readonly orphanCount?: number
   readonly elapsedMs: number
   readonly exitCode: number
+}
+
+const collectUnknownGroupTableWarnings = (
+  schemaTables: Readonly<Record<string, unknown>>,
+  groups: readonly { readonly tableNames: readonly string[] }[],
+): string[] => {
+  const unknown = new Set<string>()
+  for (const group of groups) {
+    for (const name of group.tableNames) {
+      if (!(name in schemaTables)) unknown.add(name)
+    }
+  }
+  if (unknown.size === 0) return []
+  const sorted = Array.from(unknown).sort()
+  return [
+    `Warning: groups.json references ${sorted.length} table(s) not found in schema (e.g. ${sorted.slice(0, 3).join(', ')})`,
+  ]
 }
 
 export const runArrangeCommand = async (
@@ -50,6 +68,10 @@ export const runArrangeCommand = async (
   const existingLayout = readOptionalLayout(layoutDir) ?? {}
   const groups = readOptionalGroups(layoutDir) ?? []
   const tableCount = Object.keys(loaded.schema.tables).length
+  const warnings = collectUnknownGroupTableWarnings(
+    loaded.schema.tables,
+    groups,
+  )
 
   if (options.check) {
     const { rects, unplaced } = buildTableRects(loaded.schema, existingLayout)
@@ -77,6 +99,7 @@ export const runArrangeCommand = async (
       overlaps,
       groupOverlaps,
       ungroupedIntrusions,
+      warnings,
       elapsedMs: Math.round(performance.now() - start),
       exitCode,
     }
@@ -112,6 +135,7 @@ export const runArrangeCommand = async (
     overlaps,
     groupOverlaps,
     ungroupedIntrusions,
+    warnings,
     connectedCount: arranged.connectedCount,
     orphanCount: arranged.orphanCount,
     elapsedMs: arranged.elapsedMs,

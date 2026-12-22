@@ -12,6 +12,25 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+### Added
+
+- **`erd plan` reports ungrouped and duplicate group tables, and gains `--check`.**
+  `ungroupedTables` and `duplicateGroupTables` appear alongside `staleGroupTables`
+  in both human and `--json` output. `--check` exits `1` without writing files when
+  any of the three is non-empty, passes when `groups.json` is absent or empty, and
+  cannot be combined with `--update`.
+- **`erd arrange` warns on `stderr` when `groups.json` names tables missing from
+  the schema** (with count and example names), without changing exit codes or
+  warning about ungrouped tables.
+
+### Fixed
+
+- **`erd plan --update` refuses to wipe sidecars when no table names match the
+  schema.** If a non-empty `groups.json` or `layout.json` has zero matches (such as
+  missing a schema prefix), `--update` exits `1` before writing any file (including
+  `schema.json`) and shows an example name from each side. Partial mismatches still
+  prune only the stale entries.
+
 ## 2.1.0
 
 ### Added
