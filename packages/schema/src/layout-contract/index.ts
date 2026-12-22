@@ -30,6 +30,61 @@ export const LAYOUT_METRICS = {
 export const estimateTableHeight = (columnCount: number): number =>
   LAYOUT_METRICS.HEADER_HEIGHT + columnCount * LAYOUT_METRICS.ROW_HEIGHT
 
+export type Rect2D = {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export type GroupBoxBounds = {
+  /** Backdrop box drawn around member tables (`GROUP_PADDING` on all sides). */
+  readonly box: Rect2D
+  /** Full visual footprint including the group header drawn above `box`. */
+  readonly outerBox: Rect2D
+}
+
+/**
+ * Computes a group's backdrop box and outer visual box (including its header
+ * label drawn above the backdrop) strictly from `LAYOUT_METRICS`.
+ */
+export const computeGroupBoxFromMemberRects = (
+  memberRects: readonly Rect2D[],
+): GroupBoxBounds | null => {
+  if (memberRects.length === 0) return null
+
+  let minX = Number.POSITIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+
+  for (const r of memberRects) {
+    if (r.x < minX) minX = r.x
+    if (r.y < minY) minY = r.y
+    if (r.x + r.width > maxX) maxX = r.x + r.width
+    if (r.y + r.height > maxY) maxY = r.y + r.height
+  }
+
+  const pad = LAYOUT_METRICS.GROUP_PADDING
+  const headerTop =
+    LAYOUT_METRICS.GROUP_HEADER_HEIGHT + LAYOUT_METRICS.GROUP_HEADER_OFFSET_Y
+
+  const box: Rect2D = {
+    x: minX - pad,
+    y: minY - pad,
+    width: maxX - minX + pad * 2,
+    height: maxY - minY + pad * 2,
+  }
+  const outerBox: Rect2D = {
+    x: box.x,
+    y: box.y - headerTop,
+    width: box.width,
+    height: box.height + headerTop,
+  }
+
+  return { box, outerBox }
+}
+
 export const TINT_COLOR_KEYS = [
   'sky',
   'teal',

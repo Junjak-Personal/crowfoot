@@ -127,7 +127,7 @@ export const createProgram = (): Command => {
   erd
     .command('arrange')
     .description(
-      'Arrange tables with ELK + flat orphan packing or --check for overlaps using SSOT metrics',
+      'Arrange tables (respecting groups.json if present) or --check for table/group overlaps using SSOT metrics',
     )
     .requiredOption(
       '--input <path>',
@@ -136,12 +136,12 @@ export const createProgram = (): Command => {
     .option('--format <format>', 'Input format: postgres | tbls | json')
     .option(
       '--layout-dir <dir>',
-      'Directory containing or receiving layout.json',
+      'Directory containing groups.json and receiving layout.json',
       'dist',
     )
     .option(
       '--check',
-      'Verify layout.json has 0 overlaps and 0 unplaced tables (exit 1 on failure)',
+      'Verify layout.json has 0 table/group overlaps, 0 intrusions, and 0 unplaced tables (exit 1 on failure)',
     )
     .option('--json', 'Emit JSON report on stdout')
     .action(async (opts) => {

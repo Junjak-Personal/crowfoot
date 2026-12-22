@@ -1,5 +1,7 @@
+import { computeGroupedLayout } from '@crowfoot/erd-engine'
 import {
   extractRelationships,
+  type GroupsDocument,
   LAYOUT_METRICS,
   type LayoutDocument,
   type LayoutEntry,
@@ -101,6 +103,7 @@ const resolveAnyRemainingOverlaps = (
 export const computeArrangedLayout = async (
   schema: Schema,
   existingLayout: LayoutDocument = {},
+  groups: GroupsDocument = [],
 ): Promise<{
   readonly layout: LayoutDocument
   readonly connectedCount: number
@@ -131,51 +134,76 @@ export const computeArrangedLayout = async (
   const connectedNames = tableNames.filter((n) => connectedSet.has(n))
   const orphanNames = tableNames.filter((n) => !connectedSet.has(n))
 
-  const rawPositions: Record<string, { x: number; y: number }> = {}
-  let maxRight = 0
+  const hasActiveGroups = groups.some((g) =>
+    g.tableNames.some((n) => dimsByName.has(n)),
+  )
 
-  if (connectedNames.length > 0) {
-    const graph: ElkNode = {
-      id: 'root',
-      layoutOptions: ELK_OPTIONS,
-      children: connectedNames.map((name) => {
+  const rawPositions: Record<string, { x: number; y: number }> = {}
+
+  if (hasActiveGroups) {
+    const grouped = await computeGroupedLayout({
+      tables: tableNames.map((name) => {
         const dim = dimsByName.get(name)!
         return { id: name, width: dim.width, height: dim.height }
       }),
       edges: relationships
         .filter(
-          (r) =>
-            connectedSet.has(r.sourceTable) && connectedSet.has(r.targetTable),
+          (r) => dimsByName.has(r.sourceTable) && dimsByName.has(r.targetTable),
         )
-        .map((r, i) => ({
-          id: `e_${i}_${r.id}`,
-          sources: [r.sourceTable],
-          targets: [r.targetTable],
-        })),
+        .map((r) => ({ source: r.sourceTable, target: r.targetTable })),
+      groups,
+      runElk: (graph) => elk.layout(graph),
+    })
+    for (const [id, pos] of Object.entries(grouped.positions)) {
+      rawPositions[id] = { x: pos.x, y: pos.y }
+    }
+  } else {
+    let maxRight = 0
+
+    if (connectedNames.length > 0) {
+      const graph: ElkNode = {
+        id: 'root',
+        layoutOptions: ELK_OPTIONS,
+        children: connectedNames.map((name) => {
+          const dim = dimsByName.get(name)!
+          return { id: name, width: dim.width, height: dim.height }
+        }),
+        edges: relationships
+          .filter(
+            (r) =>
+              connectedSet.has(r.sourceTable) &&
+              connectedSet.has(r.targetTable),
+          )
+          .map((r, i) => ({
+            id: `e_${i}_${r.id}`,
+            sources: [r.sourceTable],
+            targets: [r.targetTable],
+          })),
+      }
+
+      const laid = await elk.layout(graph)
+      for (const child of laid.children ?? []) {
+        const x = Math.round(child.x ?? 0)
+        const y = Math.round(child.y ?? 0)
+        rawPositions[child.id] = { x, y }
+        const dim = dimsByName.get(child.id)
+        const right = x + (dim?.width ?? 0)
+        if (right > maxRight) maxRight = right
+      }
     }
 
-    const laid = await elk.layout(graph)
-    for (const child of laid.children ?? []) {
-      const x = Math.round(child.x ?? 0)
-      const y = Math.round(child.y ?? 0)
-      rawPositions[child.id] = { x, y }
-      const dim = dimsByName.get(child.id)
-      const right = x + (dim?.width ?? 0)
-      if (right > maxRight) maxRight = right
-    }
+    // Flat-world orphan area placed cleanly to the right of connected tables
+    const orphanStartX = connectedNames.length > 0 ? maxRight + 160 : 0
+    const orphanPlaced = packOrphanTables(
+      orphanNames,
+      dimsByName,
+      orphanStartX,
+      0,
+    )
+    Object.assign(rawPositions, orphanPlaced)
+
+    resolveAnyRemainingOverlaps(rawPositions, dimsByName)
   }
-
-  // Flat-world orphan area placed cleanly to the right of connected tables
-  const orphanStartX = connectedNames.length > 0 ? maxRight + 160 : 0
-  const orphanPlaced = packOrphanTables(
-    orphanNames,
-    dimsByName,
-    orphanStartX,
-    0,
-  )
-  Object.assign(rawPositions, orphanPlaced)
-
-  resolveAnyRemainingOverlaps(rawPositions, dimsByName)
 
   // Preserve existing tint colors from layout.json
   const layout: Record<string, LayoutEntry> = {}

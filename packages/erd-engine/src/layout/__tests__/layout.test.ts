@@ -191,4 +191,68 @@ describe('ELK layout pin-skip, orphan flat placement, and settleOverlaps', () =>
     expect(settled.remainingOverlaps).toBe(0)
     expect(settled.positions.a).toEqual({ x: 100, y: 100 })
   })
+
+  it('clusters grouped tables without overlapping group boxes or ungrouped tables', async () => {
+    const tables = [
+      makeTable('users'),
+      makeTable('posts'),
+      makeTable('orders'),
+      makeTable('items'),
+      makeTable('audit_logs'),
+    ]
+    const relations = [
+      makeRelation('posts', 'users'),
+      makeRelation('orders', 'users'),
+      makeRelation('items', 'orders'),
+    ]
+    const groups = [
+      { id: 'a', name: 'A', tableNames: ['users', 'items'] },
+      { id: 'b', name: 'B', tableNames: ['posts', 'orders'] },
+    ]
+
+    const result = await computeAutoLayoutWorker({
+      tables,
+      relations,
+      groups,
+      force: true,
+    })
+
+    const sizes = estimateTableSizeMap(tables)
+    const getTableBox = (id: string) => {
+      const pos = result.positions[id]
+      const size = sizes.get(id)
+      expect(pos).toBeDefined()
+      expect(size).toBeDefined()
+      return {
+        x: pos?.x ?? 0,
+        y: pos?.y ?? 0,
+        width: size?.width ?? 220,
+        height: size?.height ?? 120,
+      }
+    }
+
+    const groupOuterBox = (tableNames: readonly string[]) => {
+      const boxes = tableNames.map(getTableBox)
+      const minX = Math.min(...boxes.map((b) => b.x))
+      const minY = Math.min(...boxes.map((b) => b.y))
+      const maxX = Math.max(...boxes.map((b) => b.x + b.width))
+      const maxY = Math.max(...boxes.map((b) => b.y + b.height))
+      const pad = 28
+      const headerTop = 28 + 8
+      return {
+        x: minX - pad,
+        y: minY - pad - headerTop,
+        width: maxX - minX + pad * 2,
+        height: maxY - minY + pad * 2 + headerTop,
+      }
+    }
+
+    const boxA = groupOuterBox(['users', 'items'])
+    const boxB = groupOuterBox(['posts', 'orders'])
+    const auditBox = getTableBox('audit_logs')
+
+    expect(boxesIntersect(boxA, boxB)).toBe(false)
+    expect(boxesIntersect(auditBox, boxA)).toBe(false)
+    expect(boxesIntersect(auditBox, boxB)).toBe(false)
+  })
 })

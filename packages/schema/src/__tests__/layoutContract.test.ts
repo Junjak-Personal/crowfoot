@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  computeGroupBoxFromMemberRects,
   estimateTableHeight,
   LAYOUT_METRICS,
   parseGroupsDocument,
@@ -13,6 +14,31 @@ describe('layout-contract', () => {
     expect(estimateTableHeight(10)).toBe(
       LAYOUT_METRICS.HEADER_HEIGHT + 10 * LAYOUT_METRICS.ROW_HEIGHT,
     )
+  })
+
+  it('computes group backdrop and outer header bounds from SSOT metrics', () => {
+    expect(computeGroupBoxFromMemberRects([])).toBeNull()
+
+    const bounds = computeGroupBoxFromMemberRects([
+      { x: 100, y: 200, width: 220, height: 120 },
+      { x: 400, y: 260, width: 240, height: 150 },
+    ])
+    expect(bounds).not.toBeNull()
+    const pad = LAYOUT_METRICS.GROUP_PADDING
+    const headerTop =
+      LAYOUT_METRICS.GROUP_HEADER_HEIGHT + LAYOUT_METRICS.GROUP_HEADER_OFFSET_Y
+    expect(bounds?.box).toEqual({
+      x: 100 - pad,
+      y: 200 - pad,
+      width: 640 - 100 + pad * 2,
+      height: 410 - 200 + pad * 2,
+    })
+    expect(bounds?.outerBox).toEqual({
+      x: 100 - pad,
+      y: 200 - pad - headerTop,
+      width: 640 - 100 + pad * 2,
+      height: 410 - 200 + pad * 2 + headerTop,
+    })
   })
 
   it('validates v1-compatible layout, groups, memos, and plan sidecars', () => {

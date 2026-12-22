@@ -1,7 +1,10 @@
 import {
+  computeGroupBoxFromMemberRects,
   estimateTableHeight,
+  type GroupsDocument,
   LAYOUT_METRICS,
   type LayoutDocument,
+  type Rect2D,
   type Schema,
   type Table,
 } from '@crowfoot/schema'
@@ -17,6 +20,28 @@ export type TableRect = {
 export type OverlapPair = {
   readonly a: string
   readonly b: string
+  readonly overlapX: number
+  readonly overlapY: number
+}
+
+export type GroupRect = {
+  readonly id: string
+  readonly name: string
+  readonly memberCount: number
+  readonly box: Rect2D
+  readonly outerBox: Rect2D
+}
+
+export type GroupOverlapPair = {
+  readonly a: string
+  readonly b: string
+  readonly overlapX: number
+  readonly overlapY: number
+}
+
+export type UngroupedIntrusion = {
+  readonly table: string
+  readonly group: string
   readonly overlapX: number
   readonly overlapY: number
 }
@@ -110,4 +135,103 @@ export const findTableOverlaps = (
   }
 
   return overlaps
+}
+
+const rectOverlap = (
+  a: Rect2D,
+  b: Rect2D,
+): { readonly overlapX: number; readonly overlapY: number } | null => {
+  const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+  const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  if (overlapX > 0 && overlapY > 0) {
+    return {
+      overlapX: Math.round(overlapX),
+      overlapY: Math.round(overlapY),
+    }
+  }
+  return null
+}
+
+/**
+ * Computes rendered group backdrop and outer (backdrop + header) boxes from
+ * placed table rects using the shared `@crowfoot/schema` SSOT helper.
+ */
+export const buildGroupRects = (
+  rects: readonly TableRect[],
+  groups: GroupsDocument,
+): GroupRect[] => {
+  const rectById = new Map(rects.map((r) => [r.id, r]))
+  const result: GroupRect[] = []
+
+  for (const group of groups) {
+    const memberRects: Rect2D[] = []
+    for (const name of group.tableNames) {
+      const r = rectById.get(name)
+      if (r) memberRects.push(r)
+    }
+    const bounds = computeGroupBoxFromMemberRects(memberRects)
+    if (!bounds) continue
+    result.push({
+      id: group.id,
+      name: group.name,
+      memberCount: memberRects.length,
+      box: bounds.box,
+      outerBox: bounds.outerBox,
+    })
+  }
+
+  return result
+}
+
+export const findGroupOverlaps = (
+  groupRects: readonly GroupRect[],
+): GroupOverlapPair[] => {
+  const overlaps: GroupOverlapPair[] = []
+  for (let i = 0; i < groupRects.length; i++) {
+    const a = groupRects[i]
+    if (!a) continue
+    for (let j = i + 1; j < groupRects.length; j++) {
+      const b = groupRects[j]
+      if (!b) continue
+      const hit = rectOverlap(a.outerBox, b.outerBox)
+      if (hit) {
+        overlaps.push({
+          a: a.id,
+          b: b.id,
+          overlapX: hit.overlapX,
+          overlapY: hit.overlapY,
+        })
+      }
+    }
+  }
+  return overlaps
+}
+
+export const findUngroupedIntrusions = (
+  rects: readonly TableRect[],
+  groups: GroupsDocument,
+  groupRects: readonly GroupRect[],
+): UngroupedIntrusion[] => {
+  if (groupRects.length === 0) return []
+  const groupedTables = new Set<string>()
+  for (const g of groups) {
+    for (const name of g.tableNames) groupedTables.add(name)
+  }
+
+  const intrusions: UngroupedIntrusion[] = []
+  for (const rect of rects) {
+    if (groupedTables.has(rect.id)) continue
+    for (const group of groupRects) {
+      const hit = rectOverlap(rect, group.outerBox)
+      if (hit) {
+        intrusions.push({
+          table: rect.id,
+          group: group.id,
+          overlapX: hit.overlapX,
+          overlapY: hit.overlapY,
+        })
+      }
+    }
+  }
+  return intrusions
 }

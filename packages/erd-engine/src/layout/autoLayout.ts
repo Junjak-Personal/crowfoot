@@ -7,6 +7,7 @@ import {
   estimateTableSizeMap,
   partitionConnectedAndOrphans,
 } from './elkGraph.ts'
+import { computeGroupedLayout } from './groupLayout.ts'
 import type { AutoLayoutInput, AutoLayoutResult } from './types.ts'
 
 type ElkNativeWorkerMessage = {
@@ -170,6 +171,54 @@ export const computeAutoLayoutWorker = async (
   }
 
   const sizeMap = estimateTableSizeMap(input.tables, input.tableSizes)
+
+  const tableIdSet = new Set(input.tables.map((t) => t.id))
+  const hasActiveGroups = (input.groups ?? []).some((g) =>
+    g.tableNames.some((n) => tableIdSet.has(n)),
+  )
+  const hasAnyPinned =
+    !force &&
+    input.pinnedPositions !== undefined &&
+    input.tables.some((t) => {
+      const p = input.pinnedPositions?.[t.id]
+      return p !== undefined && Number.isFinite(p.x) && Number.isFinite(p.y)
+    })
+
+  if (hasActiveGroups && !hasAnyPinned) {
+    let workerUsed = false
+    const runElk = async (graph: ElkNode): Promise<ElkNode> => {
+      if (input.elkRunner) return input.elkRunner(graph)
+      if (typeof Worker !== 'undefined') {
+        workerUsed = true
+        return runElkInWorker(graph)
+      }
+      return runElkInNodeFallback(graph)
+    }
+
+    const grouped = await computeGroupedLayout({
+      tables: input.tables.map((t) => {
+        const size = sizeMap.get(t.id) ?? { width: 320, height: 150 }
+        return { id: t.id, width: size.width, height: size.height }
+      }),
+      edges: input.relations.map((r) => ({
+        source: r.sourceTable,
+        target: r.targetTable,
+      })),
+      groups: input.groups ?? [],
+      runElk,
+      tableGap: input.spacing?.nodeNode,
+    })
+
+    return {
+      positions: grouped.positions,
+      skippedElk: false,
+      workerUsed,
+      elapsedMs: performance.now() - start,
+      connectedCount: connected.length,
+      orphanCount: orphans.length,
+      overlapsResolved: grouped.overlapsResolved,
+    }
+  }
 
   // All tables are orphans: place them directly in flat world coordinates, skip ELK
   if (connected.length === 0) {
