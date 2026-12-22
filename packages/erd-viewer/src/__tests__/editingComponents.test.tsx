@@ -347,4 +347,48 @@ describe('M3-A Editing Core (ErdEngine + SelectionHud + ContextMenu + MemoEditor
 
     engine.destroy()
   })
+
+  it('aligns hitTestWorld with drawn collapsed boxes at table-name and group-only zoom (#13)', () => {
+    const { engine } = createRealEngine()
+    const doc = engine.getDocument()
+    const groupedId = doc.groups[0]?.tableNames[0]
+    const groupedTable = doc.tables.find((t) => t.id === groupedId)
+    expect(groupedTable).toBeDefined()
+    if (!groupedTable) return
+
+    // At table-name zoom (0.30), clicking inside the collapsed chip hits the table (columnName=null),
+    // while clicking below the collapsed chip (still inside full table height) misses.
+    engine.setCamera({ x: 0, y: 0, zoom: 0.3 })
+    expect(engine.getSnapshot().lodTier).toBe('table-name')
+
+    const insideChip = engine.hitTestWorld({
+      x: groupedTable.x + 20,
+      y: groupedTable.y + 20,
+    })
+    expect(insideChip).toEqual({
+      kind: 'table',
+      tableId: groupedTable.id,
+      columnName: null,
+    })
+
+    // A table with >= 6 columns is >= 206px tall; collapsed chip at zoom 0.30 is 100px tall
+    if (groupedTable.columns.length >= 6) {
+      const belowChip = engine.hitTestWorld({
+        x: groupedTable.x + 20,
+        y: groupedTable.y + 160,
+      })
+      expect(belowChip.kind).toBe('none')
+    }
+
+    // At group-only zoom (0.15), grouped tables are hidden so hitTestWorld does not hit them
+    engine.setCamera({ x: 0, y: 0, zoom: 0.15 })
+    expect(engine.getSnapshot().lodTier).toBe('group-only')
+    const hiddenHit = engine.hitTestWorld({
+      x: groupedTable.x + 20,
+      y: groupedTable.y + 20,
+    })
+    expect(hiddenHit.kind).not.toBe('table')
+
+    engine.destroy()
+  })
 })
