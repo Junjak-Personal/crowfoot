@@ -753,6 +753,179 @@ DROP TABLE public.feedback_survey;
       `300-table site page exceptions: ${pageExceptions.join('; ')}`,
     )
 
+    // --- Scenario 3: Post-build arrange, post-build sidecar copy, and baseline-to-no-baseline rebuild ---
+    const postBuildSql = join(workDir, 'post-build.sql')
+    const postBuildBaseSql = join(workDir, 'post-build-base.sql')
+    const postBuildOut = join(workDir, 'site-post-build')
+    writeFileSync(
+      postBuildBaseSql,
+      `
+CREATE TABLE users (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+`,
+      'utf8',
+    )
+    writeFileSync(
+      postBuildSql,
+      `
+CREATE TABLE users (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE items (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id));
+`,
+      'utf8',
+    )
+
+    // 3a. Clean build without sidecars or --baseline -> 0 404s
+    runCliJson([
+      'erd',
+      'build',
+      '--input',
+      postBuildSql,
+      '--output-dir',
+      postBuildOut,
+      '--json',
+    ])
+    const srvPost = await startStaticServer(postBuildOut)
+    try {
+      await cdp.send('Page.navigate', { url: srvPost.url })
+      await waitReady()
+      assert(
+        srvPost.notFoundPaths.length === 0,
+        `Post-build clean site requested missing files (404): ${srvPost.notFoundPaths.join(', ')}`,
+      )
+
+      // 3b. Run `erd arrange` AFTER `erd build` -> viewer must read the newly written layout.json
+      runCliJson([
+        'erd',
+        'arrange',
+        '--input',
+        postBuildSql,
+        '--layout-dir',
+        postBuildOut,
+        '--json',
+      ])
+      const arrangedLayout = JSON.parse(
+        readFileSync(join(postBuildOut, 'layout.json'), 'utf8'),
+      )
+      await cdp.send('Page.navigate', { url: `${srvPost.url}?step=arranged` })
+      await waitReady()
+      const afterArrange = await cdp.evaluate(`(() => {
+        const eng = window.__crowfootSite.getEngine();
+        const doc = eng.getDocument();
+        return Object.fromEntries(doc.tables.map((t) => [t.id, { x: Math.round(t.x), y: Math.round(t.y) }]));
+      })()`)
+      for (const [name, pos] of Object.entries(arrangedLayout)) {
+        assert(
+          afterArrange[name]?.x === pos.x && afterArrange[name]?.y === pos.y,
+          `Viewer ignored post-build erd arrange layout for ${name}: expected (${pos.x},${pos.y}), got (${afterArrange[name]?.x},${afterArrange[name]?.y})`,
+        )
+      }
+
+      // 3c. Copy custom sidecars into dist AFTER `erd build` -> viewer must read all three
+      const copiedLayout = {
+        users: { x: 111, y: 222 },
+        orders: { x: 555, y: 222 },
+        items: { x: 999, y: 222 },
+      }
+      const copiedGroups = [
+        { id: 'g-copy', name: 'Copied Group', tableNames: ['users', 'orders'] },
+      ]
+      const copiedMemos = [
+        {
+          id: 'm-copy',
+          text: 'Copied Memo',
+          x: 50,
+          y: 500,
+          width: 220,
+          height: 110,
+        },
+      ]
+      writeFileSync(
+        join(postBuildOut, 'layout.json'),
+        JSON.stringify(copiedLayout, null, 2),
+      )
+      writeFileSync(
+        join(postBuildOut, 'groups.json'),
+        JSON.stringify(copiedGroups, null, 2),
+      )
+      writeFileSync(
+        join(postBuildOut, 'memos.json'),
+        JSON.stringify(copiedMemos, null, 2),
+      )
+      await cdp.send('Page.navigate', { url: `${srvPost.url}?step=copied` })
+      await waitReady()
+      const afterCopy = await cdp.evaluate(`(() => {
+        const eng = window.__crowfootSite.getEngine();
+        const doc = eng.getDocument();
+        return {
+          users: doc.tables.find((t) => t.id === 'users'),
+          groupIds: doc.groups.map((g) => g.id),
+          memoIds: doc.memos.map((m) => m.id),
+        };
+      })()`)
+      assert(
+        Math.round(afterCopy.users?.x ?? -1) === 111 &&
+          Math.round(afterCopy.users?.y ?? -1) === 222,
+        `Viewer ignored post-build copied layout.json: got (${afterCopy.users?.x},${afterCopy.users?.y})`,
+      )
+      assert(
+        afterCopy.groupIds.includes('g-copy'),
+        `Viewer ignored post-build copied groups.json: got ${JSON.stringify(afterCopy.groupIds)}`,
+      )
+      assert(
+        afterCopy.memoIds.includes('m-copy'),
+        `Viewer ignored post-build copied memos.json: got ${JSON.stringify(afterCopy.memoIds)}`,
+      )
+
+      // 3d. Build with --baseline, then rebuild WITHOUT --baseline -> stale diff must not show, sidecars must stay intact, 0 404s
+      runCliJson([
+        'erd',
+        'build',
+        '--input',
+        postBuildSql,
+        '--baseline',
+        postBuildBaseSql,
+        '--output-dir',
+        postBuildOut,
+        '--json',
+      ])
+      runCliJson([
+        'erd',
+        'build',
+        '--input',
+        postBuildSql,
+        '--output-dir',
+        postBuildOut,
+        '--json',
+      ])
+      await cdp.send('Page.navigate', { url: `${srvPost.url}?step=rebuilt` })
+      await waitReady()
+      const afterRebuild = await cdp.evaluate(`(() => {
+        const site = window.__crowfootSite;
+        const doc = site.getEngine().getDocument();
+        return {
+          hasDiff: site.hasDiff(),
+          groupIds: doc.groups.map((g) => g.id),
+          memoIds: doc.memos.map((m) => m.id),
+        };
+      })()`)
+      assert(
+        afterRebuild.hasDiff === false,
+        'Rebuild without --baseline must not show stale diff.json',
+      )
+      assert(
+        afterRebuild.groupIds.includes('g-copy') &&
+          afterRebuild.memoIds.includes('m-copy'),
+        'Rebuild without --layout-dir must preserve existing sidecars in output-dir',
+      )
+      assert(
+        srvPost.notFoundPaths.length === 0,
+        `Post-build flows had 404s: ${srvPost.notFoundPaths.join(', ')}`,
+      )
+    } finally {
+      await srvPost.close()
+    }
+
     const summary = {
       scenario1_demo_diff_and_edit: {
         cliBuildMs: demoBuildMs,

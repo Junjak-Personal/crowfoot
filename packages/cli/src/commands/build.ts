@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   collectUnknownTintColors,
@@ -11,6 +11,7 @@ import {
 import { CLI_VERSION, loadSchemaInput } from '../io/inputLoader.ts'
 import {
   copySidecars,
+  ensureDefaultSidecars,
   readOptionalJsonFile,
   SIDECAR_FILES,
   writeJsonFile,
@@ -79,6 +80,8 @@ export const runBuildCommand = async (
 
   if (diffDoc) {
     writeJsonFile(join(outputDir, 'diff.json'), diffDoc)
+  } else {
+    rmSync(join(outputDir, 'diff.json'), { force: true })
   }
 
   const resolvedLayoutDir = options.layoutDir
@@ -88,13 +91,11 @@ export const runBuildCommand = async (
     ? copySidecars(resolvedLayoutDir, outputDir)
     : []
 
-  const optionalFiles: string[] = []
-  if (diffDoc) optionalFiles.push('diff.json')
-  for (const name of SIDECAR_FILES) {
-    if (existsSync(join(outputDir, name))) {
-      optionalFiles.push(name)
-    }
-  }
+  ensureDefaultSidecars(outputDir)
+
+  const optionalFiles: string[] = diffDoc
+    ? ['diff.json', ...SIDECAR_FILES]
+    : [...SIDECAR_FILES]
 
   const schemaWithFiles: Schema = {
     ...loaded.schema,
