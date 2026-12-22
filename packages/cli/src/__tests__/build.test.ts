@@ -269,33 +269,63 @@ describe('crowfoot erd build', () => {
     ])
   })
 
-  it('exits with code 1 under --strict when unparsed statements are present', async () => {
+  it('distinguishes harmless not-in-erd statements from schema-changing statements under --strict', async () => {
     const work = makeTempDir()
-    const sqlPath = join(work, 'with_unparsed.sql')
-    const outDir = join(work, 'out')
+    const baseSql = `
+CREATE TABLE users  (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE posts  (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE items  (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id));
+`
+    // Case A: views, functions, triggers are not drawn in an ERD -> --strict passes
+    const caseAPath = join(work, 'case_a.sql')
     writeFileSync(
-      sqlPath,
-      `
-CREATE TABLE users (id bigint PRIMARY KEY);
-CREATE OR REPLACE FUNCTION noop() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
+      caseAPath,
+      `${baseSql}
+CREATE VIEW user_names AS SELECT id, name FROM users;
+CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+CREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION f();
 `,
       'utf8',
     )
 
-    const nonStrict = await runBuildCommand({
-      input: sqlPath,
-      outputDir: outDir,
-    })
-    expect(nonStrict.unparsed.length).toBeGreaterThan(0)
-    expect(nonStrict.exitCode).toBe(0)
-
-    const strict = await runBuildCommand({
-      input: sqlPath,
-      outputDir: outDir,
+    const strictCaseA = await runBuildCommand({
+      input: caseAPath,
+      outputDir: join(work, 'out_a'),
       strict: true,
     })
-    expect(strict.unparsed.length).toBeGreaterThan(0)
-    expect(strict.exitCode).toBe(1)
+    expect(strictCaseA.unparsed).toHaveLength(3)
+    expect(strictCaseA.unparsed.every((u) => u.impact === 'not-in-erd')).toBe(
+      true,
+    )
+    expect(strictCaseA.exitCode).toBe(0)
+
+    // Case B: DO block with dynamic DDL may change tables -> --strict fails
+    const migDir = join(work, 'migrations')
+    mkdirSync(migDir)
+    writeFileSync(join(migDir, 'V1__init.sql'), baseSql, 'utf8')
+    writeFileSync(
+      join(migDir, 'V2__do.sql'),
+      `DO $$ BEGIN EXECUTE 'ALTER TABLE items ADD COLUMN user_id uuid REFERENCES users(id)'; END $$;`,
+      'utf8',
+    )
+
+    const nonStrictCaseB = await runBuildCommand({
+      input: migDir,
+      outputDir: join(work, 'out_b_nonstrict'),
+    })
+    expect(nonStrictCaseB.unparsed).toHaveLength(1)
+    expect(nonStrictCaseB.unparsed[0]?.kind).toBe('DoStmt')
+    expect(nonStrictCaseB.unparsed[0]?.impact).toBe('may-change-schema')
+    expect(nonStrictCaseB.exitCode).toBe(0)
+
+    const strictCaseB = await runBuildCommand({
+      input: migDir,
+      outputDir: join(work, 'out_b_strict'),
+      strict: true,
+    })
+    expect(strictCaseB.unparsed).toHaveLength(1)
+    expect(strictCaseB.exitCode).toBe(1)
   })
 
   it('warns on unknown sidecar colour keys while accepting mapped v1 colours silently', async () => {

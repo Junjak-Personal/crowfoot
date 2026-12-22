@@ -135,7 +135,12 @@ export const runBuildCommand = async (
   const relationships = extractRelationships(loaded.schema).length
 
   const hasFatalErrors = loaded.errors.length > 0
-  const failedStrict = Boolean(options.strict && loaded.unparsed.length > 0)
+  const schemaChangingUnparsed = loaded.unparsed.filter(
+    (u) => u.impact === 'may-change-schema',
+  )
+  const failedStrict = Boolean(
+    options.strict && schemaChangingUnparsed.length > 0,
+  )
   const exitCode = hasFatalErrors || failedStrict ? 1 : 0
 
   return {
@@ -179,7 +184,13 @@ export const formatBuildReportHuman = (report: BuildReport): string => {
     lines.push(`  Sidecars copied: ${report.copiedSidecars.join(', ')}`)
   }
   if (report.unparsed.length > 0) {
-    lines.push(`  Unparsed statements: ${report.unparsed.length}`)
+    const mayChangeCount = report.unparsed.filter(
+      (u) => u.impact === 'may-change-schema',
+    ).length
+    const notInErdCount = report.unparsed.length - mayChangeCount
+    lines.push(
+      `  Unparsed statements: ${report.unparsed.length} (${mayChangeCount} may change schema, ${notInErdCount} not drawn in ERD)`,
+    )
   }
   if (report.errors.length > 0) {
     lines.push(`  Errors: ${report.errors.length}`)

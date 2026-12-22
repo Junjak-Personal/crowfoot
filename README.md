@@ -79,8 +79,10 @@ crowfoot erd build \
   [--json]
 ```
 
-- `--strict`: exits with code `1` if any `unparsed` statements are encountered.
+- `--strict`: exits with code `1` if any `unparsed` statements with `impact: "may-change-schema"` (such as `DO $$ ... $$` blocks or unsupported `ALTER TABLE` subcommands that may add/alter tables, columns, or foreign keys) are encountered. Statements marked `impact: "not-in-erd"` (views, functions, triggers, RLS policies) are reported in `unparsed` without failing `--strict`.
 - `--json`: prints a machine-readable build and diff summary to `stdout`.
+
+> **Tip (dynamic DDL in migrations):** A static SQL parser cannot execute `DO $$ ... $$` blocks or procedural dynamic DDL. When your migrations construct or alter tables dynamically, feed a final schema dump from `pg_dump --schema-only` into `crowfoot erd build` instead of replaying raw migrations.
 
 ### 2. `crowfoot erd arrange`
 

@@ -86,8 +86,11 @@ export type SchemaMeta = {
   readonly files?: readonly string[]
 }
 
+export type UnparsedStatementImpact = 'not-in-erd' | 'may-change-schema'
+
 export type UnparsedStatement = {
   readonly kind: string
+  readonly impact: UnparsedStatementImpact
   readonly reason: string
   readonly snippet: string
   readonly sourcePath?: string

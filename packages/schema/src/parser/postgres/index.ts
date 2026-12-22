@@ -509,6 +509,58 @@ const BENIGN_STATEMENTS = new Set([
   'AlterDefaultPrivilegesStmt',
 ])
 
+/**
+ * PostgreSQL DDL statements that are intentionally outside an ERD's scope
+ * (views, functions, triggers, policies, rules, replication, domains, roles).
+ * Reported in `unparsed` with `impact: 'not-in-erd'` so `--strict` does not
+ * fail on standard `pg_dump --schema-only` output.
+ */
+const NOT_IN_ERD_STATEMENTS = new Set([
+  'ViewStmt',
+  'RefreshMatViewStmt',
+  'CreateFunctionStmt',
+  'AlterFunctionStmt',
+  'CreateTrigStmt',
+  'CreateEventTrigStmt',
+  'AlterEventTrigStmt',
+  'CreatePolicyStmt',
+  'AlterPolicyStmt',
+  'RuleStmt',
+  'DefineStmt',
+  'CreateOpClassStmt',
+  'CreateOpFamilyStmt',
+  'AlterOpFamilyStmt',
+  'CreatePublicationStmt',
+  'AlterPublicationStmt',
+  'CreateSubscriptionStmt',
+  'AlterSubscriptionStmt',
+  'CreateDomainStmt',
+  'AlterDomainStmt',
+  'CreateCastStmt',
+  'CreateConversionStmt',
+  'CreateStatsStmt',
+  'AlterStatsStmt',
+  'CreateRoleStmt',
+  'AlterRoleStmt',
+  'DropRoleStmt',
+  'CreateTableSpaceStmt',
+  'AlterTableSpaceOptionsStmt',
+  'DropTableSpaceStmt',
+  'CreateFdwStmt',
+  'AlterFdwStmt',
+  'CreateForeignServerStmt',
+  'AlterForeignServerStmt',
+  'CreateUserMappingStmt',
+  'AlterUserMappingStmt',
+  'DropUserMappingStmt',
+  'CreateTransformStmt',
+  'SecLabelStmt',
+  'CreatePLangStmt',
+  'AlterObjectDependsStmt',
+  'CompositeTypeStmt',
+  'CreateRangeStmt',
+])
+
 const BENIGN_ALTER_TABLE_SUBTYPES = new Set([
   'AT_EnableRowSecurity',
   'AT_DisableRowSecurity',
@@ -664,7 +716,8 @@ const applyStatement = (
             const { snippet, line } = extractSnippet(sql, raw, baseLineOffset)
             unparsed.push({
               kind: `AlterTableStmt:${cmd.subtype}`,
-              reason: `Unsupported ALTER TABLE subcommand: ${cmd.subtype}`,
+              impact: 'may-change-schema',
+              reason: `Unsupported ALTER TABLE subcommand ${cmd.subtype}; table structure may be incomplete in the diagram`,
               snippet,
               sourcePath,
               line,
@@ -802,13 +855,35 @@ const applyStatement = (
 
     default: {
       const { snippet, line } = extractSnippet(sql, raw, baseLineOffset)
-      unparsed.push({
-        kind: stmtKind,
-        reason: `Statement type ${stmtKind} is not represented in the ERD schema IR`,
-        snippet,
-        sourcePath,
-        line,
-      })
+      if (NOT_IN_ERD_STATEMENTS.has(stmtKind)) {
+        unparsed.push({
+          kind: stmtKind,
+          impact: 'not-in-erd',
+          reason: `Statement type ${stmtKind} is not drawn in an ERD`,
+          snippet,
+          sourcePath,
+          line,
+        })
+      } else if (stmtKind === 'DoStmt') {
+        unparsed.push({
+          kind: stmtKind,
+          impact: 'may-change-schema',
+          reason:
+            'Anonymous DO block cannot be statically evaluated; tables, columns, or foreign keys may be missing from the diagram',
+          snippet,
+          sourcePath,
+          line,
+        })
+      } else {
+        unparsed.push({
+          kind: stmtKind,
+          impact: 'may-change-schema',
+          reason: `Statement type ${stmtKind} is not followed by the static parser; tables, columns, or foreign keys may be missing from the diagram`,
+          snippet,
+          sourcePath,
+          line,
+        })
+      }
     }
   }
 }
@@ -835,7 +910,8 @@ export const parsePostgresSchema: FormatParser = async (
       const kw = leadingSqlKeyword(chunk.sql) || 'OVERSIZED_STMT'
       unparsed.push({
         kind: kw,
-        reason: `Skipped oversized statement (${chunk.sql.length} chars) to protect WASM parser heap`,
+        impact: 'may-change-schema',
+        reason: `Skipped oversized statement (${chunk.sql.length} chars) to protect WASM parser heap; schema changes inside it were not applied`,
         snippet: `${chunk.sql.slice(0, 157)}...`,
         sourcePath: options?.sourcePath,
         line: chunk.startLine,
@@ -858,6 +934,7 @@ export const parsePostgresSchema: FormatParser = async (
       })
       unparsed.push({
         kind: 'SYNTAX_ERROR',
+        impact: 'may-change-schema',
         reason: message,
         snippet:
           chunk.sql.length > 160 ? `${chunk.sql.slice(0, 157)}...` : chunk.sql,
@@ -877,6 +954,7 @@ export const parsePostgresSchema: FormatParser = async (
       })
       unparsed.push({
         kind: 'SYNTAX_ERROR',
+        impact: 'may-change-schema',
         reason: message,
         snippet:
           chunk.sql.length > 160 ? `${chunk.sql.slice(0, 157)}...` : chunk.sql,
