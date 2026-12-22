@@ -24,13 +24,15 @@ const summarizeConstraint = (c: Constraint): string => {
       return `UNIQUE (${c.columnNames.join(', ')})`
     case 'CHECK':
       return `CHECK (${c.detail})`
+    case 'EXCLUDE':
+      return `EXCLUDE ${c.detail}`
     case 'FOREIGN KEY':
       return `FOREIGN KEY (${c.columnNames.join(', ')}) REFERENCES ${c.targetTableName}(${c.targetColumnNames.join(', ')}) ON UPDATE ${c.updateConstraint} ON DELETE ${c.deleteConstraint}`
   }
 }
 
 const summarizeIndex = (idx: Index): string =>
-  `${idx.unique ? 'UNIQUE ' : ''}INDEX (${idx.columns.join(', ')}) USING ${idx.type}`
+  `${idx.unique ? 'UNIQUE ' : ''}INDEX (${idx.columns.join(', ')}) USING ${idx.type}${idx.where ? ` WHERE (${idx.where})` : ''}`
 
 const diffColumn = (before: Column, after: Column): ColumnFieldChange[] => {
   const changes: ColumnFieldChange[] = []
@@ -60,6 +62,11 @@ const diffColumn = (before: Column, after: Column): ColumnFieldChange[] => {
   }
   if (before.check !== after.check) {
     changes.push({ field: 'check', before: before.check, after: after.check })
+  }
+  const beforeGen = before.generated ?? null
+  const afterGen = after.generated ?? null
+  if (beforeGen !== afterGen) {
+    changes.push({ field: 'generated', before: beforeGen, after: afterGen })
   }
   return changes
 }

@@ -150,4 +150,29 @@ describe('IR validation & JSON parser', () => {
       expect(validated.value.extensions).toEqual({})
     }
   })
+
+  it('sanitizes absolute or parent-escaping source paths when parsing schema.json', async () => {
+    const withAbsPaths = {
+      ...sampleV1SchemaJson,
+      meta: {
+        sources: [
+          { path: '/home/someone/project/schema.sql', sha256: 'abc123' },
+          { path: 'C:\\Users\\someone\\db\\001_init.sql', sha256: 'def456' },
+          { path: '../../outside/002_next.sql', sha256: 'ghi789' },
+          { path: 'demo/schema.sql', sha256: 'jkl012' },
+        ],
+        crowfootVersion: '2.2.0',
+        builtAt: '2026-12-21T00:00:00Z',
+      },
+    }
+
+    const res = await parseSchema(JSON.stringify(withAbsPaths), 'json')
+    expect(res.errors).toEqual([])
+    expect(res.schema.meta?.sources).toEqual([
+      { path: 'schema.sql', sha256: 'abc123' },
+      { path: '001_init.sql', sha256: 'def456' },
+      { path: '002_next.sql', sha256: 'ghi789' },
+      { path: 'demo/schema.sql', sha256: 'jkl012' },
+    ])
+  })
 })

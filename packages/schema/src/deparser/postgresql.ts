@@ -13,10 +13,13 @@ const isRawSqlExpression = (val: string): boolean => {
   const trimmed = val.trim()
   if (trimmed === '') return false
   if (trimmed.startsWith("'") && trimmed.includes('::')) return true
-  if (/^[a-zA-Z_][a-zA-Z0-9_.]*\s*\([\s\S]*\)$/.test(trimmed)) return true
+  if (trimmed.startsWith('(') && trimmed.endsWith(')')) return true
+  if (/^CASE\b[\s\S]*\bEND$/i.test(trimmed)) return true
+  if (/^[BX]'[0-9a-fA-F]*'$/i.test(trimmed)) return true
+  if (/^[a-zA-Z_"][a-zA-Z0-9_."]*\s*\([\s\S]*\)$/.test(trimmed)) return true
   if (/^ARRAY\[[\s\S]*\]$/i.test(trimmed)) return true
   if (
-    /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME|LOCALTIME|LOCALTIMESTAMP|CURRENT_USER|SESSION_USER|USER|NULL)$/i.test(
+    /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME|LOCALTIME|LOCALTIMESTAMP|CURRENT_USER|CURRENT_ROLE|CURRENT_CATALOG|CURRENT_SCHEMA|SESSION_USER|USER|NULL)(\(\d+\))?$/i.test(
       trimmed,
     )
   ) {
@@ -35,8 +38,10 @@ const formatDefault = (val: Column['default']): string | null => {
 const formatFkAction = (action: ForeignKeyAction): string =>
   action.replaceAll('_', ' ')
 
-const formatIndexColumn = (col: string): string =>
-  col.includes('(') || col.includes(' ') ? `(${col})` : quoteIdent(col)
+const formatIndexColumn = (
+  col: string,
+  tableColumns: Readonly<Record<string, Column>>,
+): string => (col in tableColumns ? quoteIdent(col) : `(${col})`)
 
 export const deparsePostgreSQL: SchemaDeparser = (
   schema: Schema,
@@ -80,6 +85,9 @@ export const deparsePostgreSQL: SchemaDeparser = (
       if (col.notNull) parts.push('NOT NULL')
       const def = formatDefault(col.default)
       if (def !== null) parts.push(`DEFAULT ${def}`)
+      if (col.generated !== undefined) {
+        parts.push(`GENERATED ALWAYS AS (${col.generated}) STORED`)
+      }
       if (col.check !== null) parts.push(`CHECK (${col.check})`)
       bodyLines.push(`  ${parts.join(' ')}`)
 
@@ -103,6 +111,8 @@ export const deparsePostgreSQL: SchemaDeparser = (
         )
       } else if (c.type === 'CHECK') {
         bodyLines.push(`  CONSTRAINT ${quoteIdent(c.name)} CHECK (${c.detail})`)
+      } else if (c.type === 'EXCLUDE') {
+        bodyLines.push(`  CONSTRAINT ${quoteIdent(c.name)} EXCLUDE ${c.detail}`)
       } else if (c.type === 'FOREIGN KEY') {
         fkStatements.push(
           `ALTER TABLE ${quoteQualified(table.name)} ADD CONSTRAINT ${quoteIdent(c.name)} FOREIGN KEY (${c.columnNames.map(quoteIdent).join(', ')}) REFERENCES ${quoteQualified(c.targetTableName)} (${c.targetColumnNames.map(quoteIdent).join(', ')}) ON UPDATE ${formatFkAction(c.updateConstraint)} ON DELETE ${formatFkAction(c.deleteConstraint)};`,
@@ -119,9 +129,12 @@ export const deparsePostgreSQL: SchemaDeparser = (
       if (!idx) continue
       const uniqueKw = idx.unique ? 'UNIQUE ' : ''
       const method = idx.type ? ` USING ${idx.type}` : ''
-      const cols = idx.columns.map(formatIndexColumn).join(', ')
+      const cols = idx.columns
+        .map((c) => formatIndexColumn(c, table.columns))
+        .join(', ')
+      const whereClause = idx.where ? ` WHERE (${idx.where})` : ''
       indexStatements.push(
-        `CREATE ${uniqueKw}INDEX ${quoteIdent(idx.name)} ON ${quoteQualified(table.name)}${method} (${cols});`,
+        `CREATE ${uniqueKw}INDEX ${quoteIdent(idx.name)} ON ${quoteQualified(table.name)}${method} (${cols})${whereClause};`,
       )
     }
 

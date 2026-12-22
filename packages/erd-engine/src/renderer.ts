@@ -142,6 +142,64 @@ const traceRoundedRect = (
   ctx.closePath()
 }
 
+export const getCollapsedTableBox = (
+  metrics: TableMetrics,
+  zoom: number,
+): Box2D => {
+  const scale = computeLabelCounterScale(zoom)
+  const height = Math.min(
+    metrics.box.height,
+    Math.round(GEOMETRY_CONSTANTS.HEADER_HEIGHT * scale * 0.88),
+  )
+  return {
+    x: metrics.box.x,
+    y: metrics.box.y,
+    width: metrics.box.width,
+    height,
+  }
+}
+
+export const wrapCollapsedTableName = (
+  ctx: CanvasContext,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] => {
+  if (maxWidth <= 8 || maxLines <= 0) return []
+  if (ctx.measureText(text).width <= maxWidth) return [text]
+  if (maxLines === 1) return [truncateText(ctx, text, maxWidth)]
+
+  let low = 1
+  let high = text.length
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (ctx.measureText(text.slice(0, mid)).width <= maxWidth) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  const maxFit = Math.max(1, low)
+
+  const isBreakChar = (ch: string | undefined): boolean =>
+    ch === '_' || ch === '.' || ch === '-' || ch === '/' || ch === ' '
+
+  let breakIdx = maxFit
+  if (!isBreakChar(text[maxFit])) {
+    for (let i = maxFit - 1; i >= 1; i--) {
+      if (isBreakChar(text[i])) {
+        breakIdx = i + 1
+        break
+      }
+    }
+  }
+
+  const line1 = text.slice(0, breakIdx)
+  const rest = text.slice(breakIdx)
+  if (!rest) return [line1]
+  return [line1, truncateText(ctx, rest, maxWidth)]
+}
+
 const truncateText = (
   ctx: CanvasContext,
   text: string,
@@ -369,8 +427,8 @@ export class Canvas2DRenderer {
       if (!isActive && !isHovered && !isHighlighted && !isSelected) continue
 
       const box =
-        lodTier === 'table-name'
-          ? this.getCollapsedTableBox(metrics, camera.zoom)
+        lodTier !== 'full'
+          ? getCollapsedTableBox(metrics, camera.zoom)
           : metrics.box
 
       ctx.save()
@@ -840,21 +898,6 @@ export class Canvas2DRenderer {
     )
   }
 
-  private getCollapsedTableBox(metrics: TableMetrics, zoom: number): Box2D {
-    const scale = computeLabelCounterScale(zoom)
-    const height = Math.round(GEOMETRY_CONSTANTS.HEADER_HEIGHT * scale * 0.88)
-    const width = Math.max(
-      metrics.box.width,
-      Math.round(metrics.box.width * Math.min(1.45, scale * 0.65)),
-    )
-    return {
-      x: metrics.box.x,
-      y: metrics.box.y,
-      width,
-      height,
-    }
-  }
-
   private drawTables(ctx: CanvasContext, input: RenderSceneInput): void {
     const { lodTier, camera, diffMode, dpr } = input
 
@@ -938,7 +981,7 @@ export class Canvas2DRenderer {
     diffMode: DiffDisplayMode,
   ): void {
     const scale = computeLabelCounterScale(zoom)
-    const box = this.getCollapsedTableBox(metrics, zoom)
+    const box = getCollapsedTableBox(metrics, zoom)
     const tint = table.color ? this.theme.tints[table.color] : null
     const diff = diffMode === 'off' ? undefined : table.diff
 
@@ -961,25 +1004,45 @@ export class Canvas2DRenderer {
       ctx.setLineDash([6 * scale, 4 * scale])
     }
 
-    traceRoundedRect(ctx, box.x, box.y, box.width, box.height, 6 * scale * 0.6)
+    const radius = Math.min(6 * scale * 0.6, box.height * 0.35)
+    traceRoundedRect(ctx, box.x, box.y, box.width, box.height, radius)
     ctx.fill()
     ctx.stroke()
     ctx.setLineDash([])
 
-    const fontSize = Math.round(12 * scale)
+    // Clip interior so label text never bleeds outside the collapsed box
+    traceRoundedRect(ctx, box.x, box.y, box.width, box.height, radius)
+    ctx.clip()
+
+    const desiredFontSize = Math.round(11 * scale)
+    const maxFontForHeight = Math.max(10, Math.floor((box.height - 6) * 0.68))
+    const fontSize = Math.min(desiredFontSize, maxFontForHeight)
+    const lineHeight = Math.round(fontSize * 1.2)
+    const padY = Math.max(3, Math.round(4 * scale * 0.6))
+    const maxLines = box.height >= lineHeight * 2 + padY * 2 ? 2 : 1
+
     ctx.font = `600 ${fontSize}px ${this.theme.fontSans}`
     ctx.fillStyle = this.theme.textPrimary
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
 
-    const padX = Math.round(10 * scale * 0.7)
-    const badgeSpace = diff ? fontSize * 1.6 : 0
-    const label = truncateText(
+    const padX = Math.max(6, Math.round(8 * scale * 0.7))
+    const badgeSpace = diff ? fontSize * 1.5 : 0
+    const lines = wrapCollapsedTableName(
       ctx,
       table.name,
       box.width - padX * 2 - badgeSpace,
+      maxLines,
     )
-    ctx.fillText(label, box.x + padX, box.y + box.height * 0.5 + 0.5)
+
+    const totalTextH = lines.length * lineHeight
+    const firstLineCenterY =
+      box.y + (box.height - totalTextH) * 0.5 + lineHeight * 0.5 + 0.5
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (!line) continue
+      ctx.fillText(line, box.x + padX, firstLineCenterY + i * lineHeight)
+    }
 
     if (diff) {
       const symbol =

@@ -49,7 +49,11 @@ import {
   upsertColumnInDoc,
 } from './interaction/index.ts'
 import { settleOverlaps } from './layout/settleOverlaps.ts'
-import { Canvas2DRenderer, type RenderSceneInput } from './renderer.ts'
+import {
+  Canvas2DRenderer,
+  getCollapsedTableBox,
+  type RenderSceneInput,
+} from './renderer.ts'
 import { SpatialIndex } from './spatial.ts'
 import { DEFAULT_THEME, type ErdTheme } from './theme.ts'
 import type {
@@ -1720,20 +1724,31 @@ export class ErdEngine {
     }
 
     // 4. Tables & columns
+    const lodTier = this.effectiveLodTier()
     const tableHits = this.tableIndex.queryPoint(world)
-    const topTableId = tableHits[tableHits.length - 1]
-    if (topTableId) {
+    for (let i = tableHits.length - 1; i >= 0; i--) {
+      const topTableId = tableHits[i]
+      if (!topTableId) continue
+      if (lodTier === 'group-only' && this.groupedTableIds.has(topTableId)) {
+        continue
+      }
       const table = this.tablesById.get(topTableId)
       const metrics = this.tableMetricsById.get(topTableId)
-      if (table && metrics) {
-        const localY = world.y - metrics.box.y - metrics.headerHeight
-        const rowIdx = Math.floor(localY / metrics.rowHeight)
-        const col =
-          localY >= 0 && rowIdx >= 0 && rowIdx < table.columns.length
-            ? (table.columns[rowIdx]?.name ?? null)
-            : null
-        return { kind: 'table', tableId: topTableId, columnName: col }
+      if (!table || !metrics) continue
+
+      if (lodTier !== 'full') {
+        const chipBox = getCollapsedTableBox(metrics, this.camera.zoom)
+        if (!pointInBox(world, chipBox)) continue
+        return { kind: 'table', tableId: topTableId, columnName: null }
       }
+
+      const localY = world.y - metrics.box.y - metrics.headerHeight
+      const rowIdx = Math.floor(localY / metrics.rowHeight)
+      const col =
+        localY >= 0 && rowIdx >= 0 && rowIdx < table.columns.length
+          ? (table.columns[rowIdx]?.name ?? null)
+          : null
+      return { kind: 'table', tableId: topTableId, columnName: col }
     }
 
     return { kind: 'none' }
@@ -2187,7 +2202,21 @@ export class ErdEngine {
         width: Math.abs(world.x - this.drag.startWorld.x),
         height: Math.abs(world.y - this.drag.startWorld.y),
       }
-      const caughtTables = this.tableIndex.queryRect(box)
+      const lodTier = this.effectiveLodTier()
+      const caughtTables = this.tableIndex.queryRect(box).filter((tableId) => {
+        if (lodTier === 'group-only' && this.groupedTableIds.has(tableId)) {
+          return false
+        }
+        if (lodTier !== 'full') {
+          const metrics = this.tableMetricsById.get(tableId)
+          if (!metrics) return false
+          return boxesIntersect(
+            box,
+            getCollapsedTableBox(metrics, this.camera.zoom),
+          )
+        }
+        return true
+      })
       const caughtMemos = this.memoIndex.queryRect(box)
       const combined = new Set([...caughtTables, ...caughtMemos])
       this.selection =
