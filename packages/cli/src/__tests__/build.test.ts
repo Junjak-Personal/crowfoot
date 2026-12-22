@@ -285,4 +285,63 @@ CREATE OR REPLACE FUNCTION noop() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
     expect(strict.unparsed.length).toBeGreaterThan(0)
     expect(strict.exitCode).toBe(1)
   })
+
+  it('warns on unknown sidecar colour keys while accepting mapped v1 colours silently', async () => {
+    const work = makeTempDir()
+    const sqlPath = join(work, 'schema.sql')
+    const layoutDir = join(work, 'erd')
+    const outDir = join(work, 'out')
+    mkdirSync(layoutDir)
+    writeFileSync(sqlPath, V1_SQL, 'utf8')
+
+    writeFileSync(
+      join(layoutDir, 'layout.json'),
+      JSON.stringify({
+        users: { x: 0, y: 0, color: 'blue' },
+        orders: { x: 400, y: 0, color: 'chartreuse' },
+      }),
+    )
+    writeFileSync(
+      join(layoutDir, 'groups.json'),
+      JSON.stringify([
+        { id: 'a', name: 'A', color: 'mint', tableNames: ['users'] },
+        { id: 'b', name: 'B', color: 'magenta', tableNames: ['orders'] },
+      ]),
+    )
+    writeFileSync(
+      join(layoutDir, 'memos.json'),
+      JSON.stringify([
+        {
+          id: 'm1',
+          text: 'Hi',
+          x: 0,
+          y: 300,
+          width: 200,
+          height: 100,
+          color: 'sand',
+        },
+      ]),
+    )
+
+    const report = await runBuildCommand({
+      input: sqlPath,
+      layoutDir,
+      outputDir: outDir,
+    })
+
+    expect(report.exitCode).toBe(0)
+    expect(
+      report.warnings.some(
+        (w) => w.includes('layout.json') && w.includes('chartreuse'),
+      ),
+    ).toBe(true)
+    expect(
+      report.warnings.some(
+        (w) => w.includes('groups.json') && w.includes('magenta'),
+      ),
+    ).toBe(true)
+    expect(report.warnings.some((w) => w.includes('blue'))).toBe(false)
+    expect(report.warnings.some((w) => w.includes('mint'))).toBe(false)
+    expect(report.warnings.some((w) => w.includes('sand'))).toBe(false)
+  })
 })

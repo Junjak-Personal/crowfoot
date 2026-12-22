@@ -77,4 +77,60 @@ describe('layout-contract', () => {
     })
     expect(plan.ok).toBe(true)
   })
+
+  it('maps all 12 v1 sidecar colours (including red, yellow, blue, mint, sand) to valid v2 keys', () => {
+    const v1Colors = [
+      ['green', 'green'],
+      ['mint', 'green'],
+      ['teal', 'teal'],
+      ['sky', 'sky'],
+      ['blue', 'indigo'],
+      ['steel', 'steel'],
+      ['sand', 'gold'],
+      ['yellow', 'gold'],
+      ['gold', 'gold'],
+      ['orange', 'orange'],
+      ['vermilion', 'vermilion'],
+      ['red', 'rose'],
+    ] as const
+
+    const rawLayout = Object.fromEntries(
+      v1Colors.map(([v1Color], idx) => [
+        `t_${idx}`,
+        { x: idx * 100, y: 0, color: v1Color },
+      ]),
+    )
+    const rawGroups = v1Colors.map(([v1Color], idx) => ({
+      id: `g_${idx}`,
+      name: `Group ${idx}`,
+      tableNames: [`t_${idx}`],
+      color: v1Color,
+    }))
+    const rawMemos = v1Colors.map(([v1Color], idx) => ({
+      id: `m_${idx}`,
+      text: `Memo ${idx}`,
+      x: 0,
+      y: idx * 100,
+      width: 200,
+      height: 100,
+      color: v1Color,
+    }))
+
+    const layout = parseLayoutDocument(rawLayout)
+    const groups = parseGroupsDocument(rawGroups)
+    const memos = parseMemosDocument(rawMemos)
+
+    expect(layout.ok).toBe(true)
+    expect(groups.ok).toBe(true)
+    expect(memos.ok).toBe(true)
+
+    if (layout.ok && groups.ok && memos.ok) {
+      for (let i = 0; i < v1Colors.length; i++) {
+        const expected = v1Colors[i]?.[1]
+        expect(layout.value[`t_${i}`]?.color).toBe(expected)
+        expect(groups.value[i]?.color).toBe(expected)
+        expect(memos.value[i]?.color).toBe(expected)
+      }
+    }
+  })
 })
