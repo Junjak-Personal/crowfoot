@@ -42,11 +42,15 @@ const getFreePort = () =>
 
 const startStaticServer = (rootDir) =>
   new Promise((resolveSrv, reject) => {
+    const notFoundPaths = []
     const server = createServer((req, res) => {
       const cleanUrl = (req.url ?? '/').split('?')[0] ?? '/'
       const rel = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '')
       const full = resolve(rootDir, rel)
       if (!full.startsWith(rootDir) || !existsSync(full)) {
+        if (cleanUrl !== '/favicon.ico') {
+          notFoundPaths.push(cleanUrl)
+        }
         res.writeHead(404, { 'Content-Type': 'text/plain' })
         res.end('Not Found')
         return
@@ -63,6 +67,7 @@ const startStaticServer = (rootDir) =>
       const port = typeof addr === 'object' && addr ? addr.port : 0
       resolveSrv({
         url: `http://127.0.0.1:${port}/`,
+        notFoundPaths,
         close: () => new Promise((r) => server.close(() => r())),
       })
     })
@@ -734,6 +739,10 @@ DROP TABLE public.feedback_survey;
     assert(
       perf300.hasDiff === false,
       '300-table site without diff.json must report hasDiff=false',
+    )
+    assert(
+      srv300.notFoundPaths.length === 0,
+      `300-table site requested missing files (404): ${srv300.notFoundPaths.join(', ')}`,
     )
     assert(
       consoleErrors.length === 0,

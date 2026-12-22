@@ -82,6 +82,8 @@ export type SchemaMeta = {
   readonly sources: readonly SchemaSource[]
   readonly crowfootVersion: string
   readonly builtAt: string
+  /** Optional sidecar/diff JSON files emitted alongside `schema.json`. */
+  readonly files?: readonly string[]
 }
 
 export type UnparsedStatement = {

@@ -84,8 +84,10 @@ describe('crowfoot erd build', () => {
       readFileSync(join(outDir, 'schema.json'), 'utf8'),
     ) as {
       tables: Record<string, unknown>
+      meta?: { files?: string[] }
     }
     expect(Object.keys(schemaJson.tables).sort()).toEqual(['orders', 'users'])
+    expect(schemaJson.meta?.files).toEqual([])
   })
 
   it('replays a postgres migration directory in numeric order', async () => {
@@ -255,6 +257,16 @@ describe('crowfoot erd build', () => {
     const human = formatBuildReportHuman(report)
     expect(human).toContain('Diff: +1 ~2 -0 tables')
     expect(human).toContain('diff.json')
+
+    const schemaJson = JSON.parse(
+      readFileSync(join(outDir, 'schema.json'), 'utf8'),
+    ) as { meta?: { files?: string[] } }
+    expect(schemaJson.meta?.files).toEqual([
+      'diff.json',
+      'layout.json',
+      'groups.json',
+      'memos.json',
+    ])
   })
 
   it('exits with code 1 under --strict when unparsed statements are present', async () => {

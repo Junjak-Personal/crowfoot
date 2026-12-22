@@ -58,6 +58,22 @@ const fetchOptionalJson = async (url: string): Promise<unknown | null> => {
   }
 }
 
+const OPTIONAL_SITE_FILES = [
+  'diff.json',
+  'layout.json',
+  'groups.json',
+  'memos.json',
+] as const
+
+export const resolveOptionalFilesToFetch = (
+  schema: Schema,
+): ReadonlySet<string> => {
+  if (schema.meta?.files !== undefined) {
+    return new Set(schema.meta.files)
+  }
+  return new Set(OPTIONAL_SITE_FILES)
+}
+
 export const StaticSiteApp = () => {
   const [state, setState] = useState<SiteState>({ status: 'loading' })
   const engineRef = useRef<ErdEngine | null>(null)
@@ -71,21 +87,26 @@ export const StaticSiteApp = () => {
 
     const loadAll = async () => {
       try {
-        const [rawSchema, rawDiff, rawLayout, rawGroups, rawMemos] =
-          await Promise.all([
-            fetchRequiredJson('./schema.json'),
-            fetchOptionalJson('./diff.json'),
-            fetchOptionalJson('./layout.json'),
-            fetchOptionalJson('./groups.json'),
-            fetchOptionalJson('./memos.json'),
-          ])
-
+        const rawSchema = await fetchRequiredJson('./schema.json')
         const schemaResult = validateSchema(rawSchema)
         if (!schemaResult.ok) {
           throw new Error(
             `Invalid schema.json: ${schemaResult.issues.join('; ')}`,
           )
         }
+
+        const filesToFetch = resolveOptionalFilesToFetch(schemaResult.value)
+        const maybeFetch = (fileName: string): Promise<unknown | null> =>
+          filesToFetch.has(fileName)
+            ? fetchOptionalJson(`./${fileName}`)
+            : Promise.resolve(null)
+
+        const [rawDiff, rawLayout, rawGroups, rawMemos] = await Promise.all([
+          maybeFetch('diff.json'),
+          maybeFetch('layout.json'),
+          maybeFetch('groups.json'),
+          maybeFetch('memos.json'),
+        ])
 
         const diffResult = rawDiff !== null ? parseDiffDocument(rawDiff) : null
         const layoutResult =

@@ -1,16 +1,18 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   collectUnknownTintColors,
   diffSchemas,
   extractRelationships,
+  type Schema,
   type SchemaDiffDocument,
   type UnparsedStatement,
 } from '@crowfoot/schema'
-import { loadSchemaInput } from '../io/inputLoader.ts'
+import { CLI_VERSION, loadSchemaInput } from '../io/inputLoader.ts'
 import {
   copySidecars,
   readOptionalJsonFile,
+  SIDECAR_FILES,
   writeJsonFile,
 } from '../io/sidecars.ts'
 import { copyStaticSite } from '../io/staticSite.ts'
@@ -75,7 +77,6 @@ export const runBuildCommand = async (
   mkdirSync(outputDir, { recursive: true })
   const siteCopied = copyStaticSite(outputDir)
 
-  writeJsonFile(join(outputDir, 'schema.json'), loaded.schema)
   if (diffDoc) {
     writeJsonFile(join(outputDir, 'diff.json'), diffDoc)
   }
@@ -86,6 +87,25 @@ export const runBuildCommand = async (
   const copiedSidecars = resolvedLayoutDir
     ? copySidecars(resolvedLayoutDir, outputDir)
     : []
+
+  const optionalFiles: string[] = []
+  if (diffDoc) optionalFiles.push('diff.json')
+  for (const name of SIDECAR_FILES) {
+    if (existsSync(join(outputDir, name))) {
+      optionalFiles.push(name)
+    }
+  }
+
+  const schemaWithFiles: Schema = {
+    ...loaded.schema,
+    meta: {
+      sources: loaded.schema.meta?.sources ?? loaded.sources,
+      crowfootVersion: loaded.schema.meta?.crowfootVersion ?? CLI_VERSION,
+      builtAt: loaded.schema.meta?.builtAt ?? new Date().toISOString(),
+      files: optionalFiles,
+    },
+  }
+  writeJsonFile(join(outputDir, 'schema.json'), schemaWithFiles)
 
   if (resolvedLayoutDir) {
     const sidecarKinds = [
