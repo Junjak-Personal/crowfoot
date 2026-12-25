@@ -20,9 +20,11 @@ The input is `schema.sql`, a `pg_dump --schema-only` of the final state:
 npx crowfoot erd build --input demo/schema.sql --format postgres --output-dir dist
 ```
 
-23 tables, 29 foreign keys, 225 columns, 31 indexes, 1 enum, 2 extensions, and
-`unparsed` empty. `--json --strict` reports all of it and fails on anything read
-and not represented.
+23 tables, 29 foreign keys, 225 columns, 31 indexes, 1 enum, and 2 extensions,
+with zero `may-change-schema` unparsed statements. `--json --strict` reports all
+of it and exits `1` on any statement that may alter the schema without being
+represented (while `not-in-erd` statements such as views, functions, triggers,
+and RLS policies are listed in `unparsed` without failing `--strict`).
 
 ### The migrations are the cross-check
 
@@ -34,8 +36,8 @@ makes the pair the sharpest test this repository has of that replay:
 > Two inputs describing the same database must produce the same `schema.json`.
 
 ```bash
-npx crowfoot erd build --input 'demo/migrations/*.sql' --format postgres --output-dir a
-npx crowfoot erd build --input demo/schema.sql          --format postgres --output-dir b
+npx crowfoot erd build --input demo/migrations --format postgres --output-dir a
+npx crowfoot erd build --input demo/schema.sql --format postgres --output-dir b
 # a/schema.json and b/schema.json should agree
 ```
 
@@ -115,9 +117,8 @@ Build it, refuse it if it is wrong, then copy it:
 
 ```bash
 npx crowfoot erd build --input demo/schema.sql --format postgres \
-  --output-dir dist --json --strict
-cp demo/{layout,groups,memos}.json dist/
-npx crowfoot erd arrange --input dist/schema.json --check --output-dir dist
+  --layout-dir demo --output-dir dist --json --strict
+npx crowfoot erd arrange --input dist/schema.json --check --layout-dir dist
 rsync -a --delete dist/ <the directory nginx serves>/
 ```
 
@@ -162,22 +163,19 @@ one — megabytes a deploy, forever. Everything else in the directory has a stab
 and is simply overwritten, and `schema.json` and the three sidecar files are not the
 build's to remove. (`erd build` does this itself; a copy-based deploy has to.)
 
-## Two things that will bite
+## Two things to verify
 
-**Group boxes are derived from member bounds, plus the app's own padding.** Space
-groups further apart than that padding or neighbouring boxes visibly overlap. The gap
-in the script was arrived at by rendering it and looking, not by deriving it.
+**Group boxes are derived from member bounds plus `LAYOUT_METRICS` padding.**
+Space groups further apart than that padding or neighbouring boxes will overlap.
+In v2, the Canvas2D renderer and CLI share the same `LAYOUT_METRICS` geometry
+constants, so you can verify table overlaps, group box overlaps, and ungrouped
+table intrusions directly from the CLI without inspecting DOM nodes:
 
-**A memo clips whatever does not fit, silently.** `overflow` is `hidden`, so a card
-one line too short simply loses its last line, and `scrollHeight` reports the clipped
-height rather than the real one — measuring the element in place says everything fits
-even when it doesn't. Measure a clone at `height: auto` instead.
-
-All three are easy to miss because the diagram still *renders* — it just renders
-wrong. Checking the rendered geometry beats reading the JSON:
-
-```js
-// in the browser console on the demo
-[...document.querySelectorAll('.react-flow__node-tableGroup')]
-  .map((n) => (n.firstElementChild ?? n).getBoundingClientRect())
+```bash
+npx crowfoot erd arrange --input demo/schema.sql --layout-dir demo --check --json
 ```
+
+**Memo cards clip text that overflows their box.** Because memos are rendered on
+Canvas2D at fixed `(width, height)` coordinates from `memos.json`, verify visual
+fit in a browser (or resize them in Edit Mode and export back with
+`crowfoot erd from-link`) whenever you edit demo copy.

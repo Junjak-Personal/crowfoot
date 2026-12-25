@@ -355,10 +355,6 @@
   cursor: pointer;
 }
 
-.relatedJumpBtn:hover .relatedName {
-  color: var(--cf-accent-fk);
-}
-
 .relatedTop {
   display: flex;
   align-items: center;
@@ -373,6 +369,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.relatedJumpBtn:hover .relatedName {
+  color: var(--cf-accent-fk);
 }
 
 .relatedMapping {
