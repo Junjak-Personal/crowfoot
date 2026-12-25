@@ -12,6 +12,23 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.7.0
+
+### Added
+
+- **Full `ko` / `en` i18n across `@crowfoot/erd-viewer`.**
+  Added a zero-dependency, type-safe `ko`/`en` dictionary (`packages/erd-viewer/src/i18n/`) with initial locale detection (`?lang=ko|en` → `localStorage('crowfoot.locale')` → `navigator.language`), wired `<DesignTheme locale={locale}>`, added a compact `KO`/`EN` toggle button in the top `Toolbar` synced with `localStorage` and `?lang=`, and localized all viewer chrome (`Toolbar`, `ZoomControls`, `LeftPane`, `TableDetailDrawer`, `TableEditor`, `CommandPalette`, `SelectionHud`, `ContextMenu`, `MemoEditorOverlay`, `ConnectingBanner`, and `Toast`) while keeping standard SQL/DB terms (`PK`, `FK`, `NOT NULL`, `DEFAULT`, column types) natural in both languages.
+
+### Changed
+
+- **Unified Pretendard typography across the UI shell and Canvas2D renderer.**
+  Standardized the UI font stack to `"Pretendard Variable", "Pretendard JP", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif` backed by the offline-bundled `PretendardJPVariable.woff2` asset from J-DS, applied `tabular-nums` to zoom percentages and counts (reserving monospace for SQL identifiers, types, and expressions), and updated `ErdEngine` to prepend Pretendard on Canvas2D and invalidate text-measurement/card caches for a clean redraw on `document.fonts.ready`.
+
+### Fixed
+
+- **Fixed bottom `ZoomControls` tooltip clipping and unified dark IDE tooltip & zoom bar styling.**
+  Upgraded `RootTooltip` with `side` (`'top' | 'bottom'`), `sideOffset`, `collisionPadding`, viewport edge auto-flip/clamping, and a dark IDE surface (`#1b202d` + 1px hairline border), placed all bottom `ZoomControls` tooltips above their buttons (`side="top"`), added `engine.resetZoom()` on zoom percentage click, and aligned the zoom bar chrome with the top toolbar.
+
 ## 2.6.0
 
 ### Changed
