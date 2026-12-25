@@ -1,14 +1,15 @@
 .topBar {
-  height: 46px;
-  min-height: 46px;
+  position: relative;
+  height: 44px;
+  min-height: 44px;
   padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--cf-bg-surface);
-  border-bottom: 1px solid var(--cf-border);
-  z-index: var(--cf-z-toolbar);
+  background: var(--card, var(--cf-bg-surface));
+  border-bottom: 1px solid var(--border, var(--cf-border));
+  z-index: var(--cf-z-dropdown);
   user-select: none;
 }
 
@@ -21,95 +22,115 @@
 
 .divider {
   width: 1px;
-  height: 20px;
-  background: var(--cf-border);
+  height: 18px;
+  align-self: center;
+  background: var(--border, var(--cf-border));
   margin: 0 2px;
   flex-shrink: 0;
 }
 
-.iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+.toolBtn {
   height: 28px;
   padding: 0 9px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-elevated);
-  color: var(--cf-text-secondary);
+  gap: 5px;
   font-size: 12px;
   font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
+  border-color: var(--border, var(--cf-border));
+  background: var(--secondary, var(--cf-bg-elevated));
+  color: var(--cf-text-secondary);
+  --button-glyph: 13px;
 }
 
-.iconBtn:hover:not(:disabled) {
+.toolBtn:hover:not(:disabled) {
   background: var(--cf-bg-hover);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
+  border-color: var(--border-strong, var(--cf-border-strong));
 }
 
-.iconBtn:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-
-.iconBtnActive {
-  border-color: var(--cf-accent-fk);
+.toolBtnActive {
+  border-color: var(--accent-foreground, var(--cf-accent-fk));
   background: rgba(56, 189, 248, 0.14);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
+}
+
+.toolBtnSolid {
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  --button-glyph: 13px;
+}
+
+.toolIconBtn {
+  width: 28px;
+  height: 28px;
+  border-color: var(--border, var(--cf-border));
+  background: var(--secondary, var(--cf-bg-elevated));
+  color: var(--cf-text-secondary);
+  --button-glyph: 13px;
+}
+
+.toolIconBtn:hover:not(:disabled) {
+  background: var(--cf-bg-hover);
+  color: var(--foreground, var(--cf-text-primary));
+  border-color: var(--border-strong, var(--cf-border-strong));
 }
 
 .kbd {
   font-size: 10px;
   font-family: var(--cf-font-mono);
-  padding: 1px 4px;
+  line-height: 1;
+  padding: 2px 4px;
   border-radius: var(--cf-radius-xs);
-  border: 1px solid var(--cf-border-strong);
-  color: var(--cf-text-muted);
+  border: 1px solid var(--border-strong, var(--cf-border-strong));
+  color: var(--muted-foreground, var(--cf-text-muted));
 }
 
 .segmented {
   margin: 0;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   padding: 2px;
   border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
-  border: 1px solid var(--cf-border);
+  background: var(--background, var(--cf-bg-canvas));
+  border: 1px solid var(--border, var(--cf-border));
   gap: 2px;
 }
 
 .segBtn {
-  height: 24px;
+  height: 22px;
   padding: 0 8px;
-  border: none;
+  border-color: transparent;
   border-radius: var(--cf-radius-xs);
   background: transparent;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   font-size: 11px;
   font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .segBtn:hover {
-  color: var(--cf-text-primary);
+  border-color: transparent;
+  background: var(--cf-bg-hover);
+  color: var(--foreground, var(--cf-text-primary));
 }
 
 .segBtnActive {
+  border-color: var(--border, var(--cf-border));
   background: var(--cf-bg-active);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
 }
 
 .diffSummary {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 6px;
+  padding: 0 5px;
   font-family: var(--cf-font-mono);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .diffAdded {
@@ -127,13 +148,13 @@
 .focusChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px 0 8px;
   border-radius: 999px;
   border: 1px solid var(--cf-accent-focus);
   background: var(--cf-accent-focus-bg);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   font-size: 11px;
   white-space: nowrap;
 }
@@ -149,13 +170,12 @@
 .hopBtn {
   height: 18px;
   padding: 0 5px;
-  border: 1px solid rgba(168, 85, 247, 0.35);
+  border-color: rgba(168, 85, 247, 0.35);
   border-radius: var(--cf-radius-xs);
   background: transparent;
   color: var(--cf-text-secondary);
   font-size: 10px;
   font-family: var(--cf-font-mono);
-  cursor: pointer;
 }
 
 .hopBtnActive {
@@ -165,21 +185,12 @@
 }
 
 .focusClearBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 18px;
   height: 18px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
+  border-color: transparent;
+  border-radius: 999px;
   color: var(--cf-text-secondary);
-  cursor: pointer;
-}
-
-.focusClearBtn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--cf-text-primary);
+  --button-glyph: 11px;
 }
 
 .dropdownWrap {
@@ -190,11 +201,11 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 172px;
+  min-width: 176px;
   padding: 4px;
   border-radius: var(--cf-radius-md);
-  background: var(--cf-bg-elevated);
-  border: 1px solid var(--cf-border-strong);
+  background: var(--card, var(--cf-bg-elevated));
+  border: 1px solid var(--border-strong, var(--cf-border-strong));
   box-shadow: var(--cf-shadow-md);
   z-index: var(--cf-z-dropdown);
   display: flex;
@@ -204,27 +215,24 @@
 
 .dropdownItem {
   width: 100%;
-  padding: 7px 10px;
-  border: none;
-  border-radius: var(--cf-radius-xs);
+  height: 28px;
+  justify-content: flex-start;
+  padding: 0 9px;
+  border-color: transparent;
   background: transparent;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   font-size: 12px;
-  text-align: left;
-  cursor: pointer;
+  font-weight: 400;
 }
 
 .dropdownItem:hover {
+  border-color: transparent;
   background: var(--cf-bg-hover);
 }
 
 .spinner {
   width: 12px;
   height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--cf-border-strong);
-  border-top-color: var(--cf-accent-fk);
-  animation: cf-spin 0.7s linear infinite;
 }
 
 .zoomPill {
@@ -235,37 +243,33 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
+  padding: 3px;
   border-radius: var(--cf-radius-md);
   background: var(--cf-bg-glass);
-  border: 1px solid var(--cf-border);
+  border: 1px solid var(--border, var(--cf-border));
   box-shadow: var(--cf-shadow-md);
   backdrop-filter: blur(8px);
 }
 
 .zoomBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--cf-radius-xs);
-  background: transparent;
+  width: 26px;
+  height: 26px;
+  border-color: transparent;
   color: var(--cf-text-secondary);
-  cursor: pointer;
+  --button-glyph: 14px;
 }
 
 .zoomBtn:hover {
   background: var(--cf-bg-hover);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
 }
 
 .zoomPct {
   min-width: 44px;
   text-align: center;
   font-family: var(--cf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
 }

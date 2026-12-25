@@ -23,10 +23,10 @@ type ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue | null>(null)
 
-const VARIANT_BORDER: Readonly<Record<ToastVariant, string>> = {
-  info: 'var(--cf-border-strong)',
-  success: 'var(--cf-diff-added)',
-  error: 'var(--cf-diff-removed)',
+const VARIANT_ACCENT: Readonly<Record<ToastVariant, string>> = {
+  info: 'var(--border-strong, var(--cf-border-strong))',
+  success: 'var(--success, var(--cf-diff-added))',
+  error: 'var(--danger, var(--cf-diff-removed))',
 }
 
 /**
@@ -86,21 +86,27 @@ export const RootToastProvider = ({
           }}
         >
           {toasts.map((toast) => (
-            <div
+            <output
               key={toast.id}
               data-testid="cf-toast-item"
               style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
                 padding: '8px 12px',
                 borderRadius: 'var(--cf-radius-md)',
-                background: 'var(--cf-bg-elevated)',
-                border: `1px solid ${VARIANT_BORDER[toast.variant]}`,
-                color: 'var(--cf-text-primary)',
+                background: 'var(--card, var(--cf-bg-elevated))',
+                border:
+                  '1px solid var(--border-strong, var(--cf-border-strong))',
+                borderLeft: `3px solid ${VARIANT_ACCENT[toast.variant]}`,
+                color: 'var(--foreground, var(--cf-text-primary))',
+                fontFamily: 'var(--cf-font-sans)',
                 fontSize: 12,
                 boxShadow: 'var(--cf-shadow-md)',
               }}
             >
               {toast.message}
-            </div>
+            </output>
           ))}
         </div>
       ) : null}

@@ -30,26 +30,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 5px 10px 5px 12px;
   border-radius: 999px;
   background: var(--cf-bg-glass);
-  border: 1px solid var(--cf-accent-fk);
-  color: var(--cf-text-primary);
+  border: 1px solid var(--accent-foreground, var(--cf-accent-fk));
+  color: var(--foreground, var(--cf-text-primary));
   font-size: 12px;
   box-shadow: var(--cf-shadow-md);
+  backdrop-filter: blur(8px);
 }
 
 .connectingCancel {
-  padding: 2px 8px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-xs);
-  background: var(--cf-bg-elevated);
-  color: var(--cf-text-secondary);
+  height: 22px;
+  padding: 0 8px;
   font-size: 11px;
-  cursor: pointer;
-}
-
-.connectingCancel:hover {
-  color: var(--cf-text-primary);
-  background: var(--cf-bg-hover);
 }

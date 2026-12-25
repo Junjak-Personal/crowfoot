@@ -1,4 +1,5 @@
 import type { DiffKind, ErdGroup, ErdTable } from '@crowfoot/erd-engine'
+import { Badge, Input } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../primitives/Icons.tsx'
 import styles from './CommandPalette.module.css'
@@ -59,6 +60,7 @@ export const CommandPalette = ({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape') {
       event.preventDefault()
       onClose()
@@ -101,9 +103,10 @@ export const CommandPalette = ({
       >
         <div className={styles.inputRow}>
           <SearchIcon size={15} className={styles.inputIcon} />
-          <input
+          <Input
             ref={inputRef}
             type="text"
+            data-ds-custom=""
             className={styles.input}
             placeholder="Jump to table or column..."
             value={query}
@@ -139,11 +142,12 @@ export const CommandPalette = ({
                   onClick={() => handleChoose(item)}
                 >
                   <span className={styles.itemMain}>
-                    <span
-                      className={`${styles.kindTag} ${item.kind === 'column' ? styles.kindTagColumn : ''}`}
+                    <Badge
+                      tone={item.kind === 'column' ? 'info' : 'neutral'}
+                      className={styles.kindTag}
                     >
                       {item.kind === 'table' ? 'TBL' : 'COL'}
-                    </span>
+                    </Badge>
                     <span className={styles.itemTitle}>
                       {item.tableName}
                       {item.kind === 'column' ? (
@@ -162,7 +166,9 @@ export const CommandPalette = ({
                       </span>
                     )}
                     {item.groupName ? (
-                      <span className={styles.groupPill}>{item.groupName}</span>
+                      <Badge tone="neutral" className={styles.groupPill}>
+                        {item.groupName}
+                      </Badge>
                     ) : null}
                     {item.diffKind ? (
                       <span

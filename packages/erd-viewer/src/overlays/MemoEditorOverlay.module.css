@@ -11,10 +11,10 @@
   width: 100%;
   height: 100%;
   padding: 12px;
-  border: 2px solid var(--cf-accent-fk);
-  border-radius: 8px;
-  background: rgba(22, 25, 34, 0.94);
-  color: var(--cf-text-primary);
+  border: 2px solid var(--accent-foreground, var(--cf-accent-fk));
+  border-radius: var(--cf-radius-md);
+  background: var(--cf-bg-glass);
+  color: var(--foreground, var(--cf-text-primary));
   font-family: var(--cf-font-sans);
   line-height: 1.45;
   resize: none;

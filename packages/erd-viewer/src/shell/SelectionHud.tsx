@@ -1,5 +1,6 @@
 import type { ErdEngine, TintColorKey } from '@crowfoot/erd-engine'
 import { TINT_COLOR_KEYS } from '@crowfoot/schema'
+import { Button, Input, Separator } from '@junjak-personal/design-system'
 import { useEffect, useState } from 'react'
 import {
   ChevronDownIcon,
@@ -100,12 +101,13 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
         aria-label="Group selection actions"
       >
         {renamingGroup ? (
-          <input
+          <Input
             type="text"
             className={styles.inlineInput}
             value={renameDraft}
             onChange={(e) => setRenameDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
               if (e.key === 'Enter') handleRenameSubmit()
               if (e.key === 'Escape') setRenamingGroup(false)
             }}
@@ -119,7 +121,11 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           </span>
         )}
 
-        <span className={styles.divider} />
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
 
         <fieldset className={styles.swatches} aria-label="Group colors">
           {TINT_COLOR_KEYS.map((color) => (
@@ -135,10 +141,15 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           ))}
         </fieldset>
 
-        <span className={styles.divider} />
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
 
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="xs"
           className={styles.btn}
           onClick={() => {
             setRenameDraft(selectedGroup.name)
@@ -148,36 +159,40 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
         >
           <EditIcon size={12} />
           Rename
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="xs"
           className={styles.btn}
           onClick={() => engine.selectGroupMembers(selectedGroup.id)}
           data-testid="cf-hud-select-members"
         >
           Select members
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          className={`${styles.btn} ${styles.btnDanger}`}
+        <Button
+          variant="outline"
+          tone="danger"
+          size="xs"
+          className={styles.btnDanger}
           onClick={() => engine.deleteGroup(selectedGroup.id)}
           data-testid="cf-hud-ungroup"
         >
           <TrashIcon size={12} />
           Ungroup
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
           className={styles.closeBtn}
           onClick={() => engine.clearSelection()}
           aria-label="Clear selection"
           data-testid="cf-hud-clear"
         >
           <CloseIcon size={13} />
-        </button>
+        </Button>
       </div>
     )
   }
@@ -211,7 +226,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
         {parts.join(' · ')} selected
       </span>
 
-      <span className={styles.divider} />
+      <Separator orientation="vertical" decorative className={styles.divider} />
 
       <fieldset className={styles.swatches} aria-label="Node colors">
         {TINT_COLOR_KEYS.map((color) => (
@@ -238,37 +253,43 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
 
       {selectedTableIds.length > 0 ? (
         <>
-          <span className={styles.divider} />
+          <Separator
+            orientation="vertical"
+            decorative
+            className={styles.divider}
+          />
 
           {creatingGroup ? (
-            <div
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <input
+            <div className={styles.inlineGroupForm}>
+              <Input
                 type="text"
                 className={styles.inlineInput}
                 placeholder="Group name..."
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return
                   if (e.key === 'Enter') handleCreateGroupSubmit()
                   if (e.key === 'Escape') setCreatingGroup(false)
                 }}
                 aria-label="New group name"
                 data-testid="cf-hud-new-group-input"
               />
-              <button
-                type="button"
-                className={styles.btn}
+              <Button
+                variant="solid"
+                tone="primary"
+                size="xs"
+                className={styles.confirmBtn}
                 onClick={handleCreateGroupSubmit}
                 data-testid="cf-hud-new-group-confirm"
               >
                 Create
-              </button>
+              </Button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               className={styles.btn}
               onClick={() => {
                 setNewGroupName(`Group ${doc.groups.length + 1}`)
@@ -278,20 +299,21 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             >
               <PlusIcon size={12} />
               New group
-            </button>
+            </Button>
           )}
 
           {doc.groups.length > 0 ? (
             <div className={styles.dropdownWrap}>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="xs"
                 className={styles.btn}
                 onClick={() => setGroupMenuOpen((prev) => !prev)}
                 data-testid="cf-hud-add-to-group-btn"
               >
                 Add to group
                 <ChevronDownIcon size={11} />
-              </button>
+              </Button>
               {groupMenuOpen ? (
                 <div
                   className={styles.dropdownMenu}
@@ -299,9 +321,10 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                   onMouseLeave={() => engine.setGroupPreview(null)}
                 >
                   {doc.groups.map((group) => (
-                    <button
+                    <Button
                       key={group.id}
-                      type="button"
+                      variant="outline"
+                      size="xs"
                       className={styles.dropdownItem}
                       onMouseEnter={() =>
                         engine.setGroupPreview({
@@ -327,7 +350,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                         }}
                       />
                       <span>{group.name}</span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : null}
@@ -335,18 +358,20 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           ) : null}
 
           {anyTableInGroup ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               className={styles.btn}
               onClick={() => engine.removeTablesFromGroup(selectedTableIds)}
               data-testid="cf-hud-remove-from-group"
             >
               Remove from group
-            </button>
+            </Button>
           ) : null}
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             className={styles.btn}
             onClick={() => {
               engine.hideTables(selectedTableIds)
@@ -356,16 +381,21 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           >
             <EyeOffIcon size={12} />
             Hide
-          </button>
+          </Button>
         </>
       ) : null}
 
       {selectedMemoIds.length > 0 ? (
         <>
-          <span className={styles.divider} />
+          <Separator
+            orientation="vertical"
+            decorative
+            className={styles.divider}
+          />
           {selectedMemoIds.length === 1 && selectedMemoIds[0] ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               className={styles.btn}
               onClick={() => {
                 const id = selectedMemoIds[0]
@@ -375,38 +405,42 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             >
               <EditIcon size={12} />
               Edit
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             className={styles.btn}
             onClick={() => engine.duplicateMemos(selectedMemoIds)}
             data-testid="cf-hud-duplicate-memo"
           >
             <CopyIcon size={12} />
             Duplicate
-          </button>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnDanger}`}
+          </Button>
+          <Button
+            variant="outline"
+            tone="danger"
+            size="xs"
+            className={styles.btnDanger}
             onClick={() => engine.deleteMemos(selectedMemoIds)}
             data-testid="cf-hud-delete-memo"
           >
             <TrashIcon size={12} />
             Delete
-          </button>
+          </Button>
         </>
       ) : null}
 
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon-xs"
         className={styles.closeBtn}
         onClick={() => engine.clearSelection()}
         aria-label="Clear selection"
         data-testid="cf-hud-clear"
       >
         <CloseIcon size={13} />
-      </button>
+      </Button>
     </div>
   )
 }

@@ -5,6 +5,13 @@ import type {
   ErdRelation,
   ErdTable,
 } from '@crowfoot/erd-engine'
+import {
+  Button,
+  Checkbox,
+  Input,
+  SelectField,
+  TextareaField,
+} from '@junjak-personal/design-system'
 import { useEffect, useState } from 'react'
 import { PlusIcon, TrashIcon } from '../primitives/Icons.tsx'
 import styles from './TableEditor.module.css'
@@ -66,7 +73,7 @@ const EditableColumnRow = ({
   return (
     <div className={styles.colCard} data-testid={`cf-edit-col-${column.name}`}>
       <div className={styles.grid2}>
-        <input
+        <Input
           type="text"
           className={`${styles.input} ${styles.monoInput}`}
           value={name}
@@ -74,7 +81,7 @@ const EditableColumnRow = ({
           onBlur={() => commit()}
           aria-label={`Column name ${column.name}`}
         />
-        <input
+        <Input
           type="text"
           className={`${styles.input} ${styles.monoInput}`}
           value={type}
@@ -84,7 +91,7 @@ const EditableColumnRow = ({
         />
       </div>
 
-      <input
+      <Input
         type="text"
         className={`${styles.input} ${styles.monoInput}`}
         placeholder="Default value (optional)"
@@ -96,42 +103,40 @@ const EditableColumnRow = ({
 
       <div className={styles.flagsRow}>
         <div className={styles.checkboxGroup}>
-          <label className={styles.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={isPrimaryKey}
-              onChange={(e) => {
-                const checked = e.target.checked
-                setIsPrimaryKey(checked)
-                if (checked) setNotNull(true)
-                commit({ isPrimaryKey: checked })
-              }}
-            />
-            PK
-          </label>
-          <label className={styles.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={notNull}
-              onChange={(e) => {
-                const checked = e.target.checked
-                setNotNull(checked)
-                commit({ notNull: checked })
-              }}
-            />
-            NOT NULL
-          </label>
+          <Checkbox
+            label="PK"
+            className={styles.checkboxControl}
+            checked={isPrimaryKey}
+            onChange={(e) => {
+              const checked = e.target.checked
+              setIsPrimaryKey(checked)
+              if (checked) setNotNull(true)
+              commit({ isPrimaryKey: checked })
+            }}
+          />
+          <Checkbox
+            label="NOT NULL"
+            className={styles.checkboxControl}
+            checked={notNull}
+            onChange={(e) => {
+              const checked = e.target.checked
+              setNotNull(checked)
+              commit({ notNull: checked })
+            }}
+          />
         </div>
 
-        <button
-          type="button"
-          className={`${styles.btn} ${styles.btnDanger}`}
+        <Button
+          variant="ghost"
+          tone="danger"
+          size="icon-xs"
+          className={styles.iconDeleteBtn}
           onClick={() => engine.deleteTableColumn(tableId, column.name)}
           aria-label={`Delete column ${column.name}`}
           data-testid={`cf-delete-col-${column.name}`}
         >
           <TrashIcon size={12} />
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -213,9 +218,10 @@ export const TableEditor = ({
 
   return (
     <div className={styles.editor} data-testid="cf-table-editor">
-      <section className={styles.section}>
-        <span className={styles.sectionTitle}>Table Comment</span>
-        <textarea
+      <section className={`${styles.section} ${styles.compactField}`}>
+        <TextareaField
+          label="Table Comment"
+          rows={2}
           className={styles.textarea}
           placeholder="Describe this table..."
           value={comment}
@@ -230,19 +236,20 @@ export const TableEditor = ({
         <span className={styles.sectionTitle}>Add Column</span>
         <div className={styles.addForm}>
           <div className={styles.grid2}>
-            <input
+            <Input
               type="text"
               className={`${styles.input} ${styles.monoInput}`}
               placeholder="column_name"
               value={newColName}
               onChange={(e) => setNewColName(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
                 if (e.key === 'Enter') handleAddColumn()
               }}
               aria-label="New column name"
               data-testid="cf-add-col-name"
             />
-            <input
+            <Input
               type="text"
               className={`${styles.input} ${styles.monoInput}`}
               placeholder="type"
@@ -252,7 +259,7 @@ export const TableEditor = ({
               data-testid="cf-add-col-type"
             />
           </div>
-          <input
+          <Input
             type="text"
             className={`${styles.input} ${styles.monoInput}`}
             placeholder="Default (optional)"
@@ -263,36 +270,34 @@ export const TableEditor = ({
           />
           <div className={styles.flagsRow}>
             <div className={styles.checkboxGroup}>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={newColPk}
-                  onChange={(e) => {
-                    setNewColPk(e.target.checked)
-                    if (e.target.checked) setNewColNotNull(true)
-                  }}
-                />
-                PK
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={newColNotNull}
-                  onChange={(e) => setNewColNotNull(e.target.checked)}
-                />
-                NOT NULL
-              </label>
+              <Checkbox
+                label="PK"
+                className={styles.checkboxControl}
+                checked={newColPk}
+                onChange={(e) => {
+                  setNewColPk(e.target.checked)
+                  if (e.target.checked) setNewColNotNull(true)
+                }}
+              />
+              <Checkbox
+                label="NOT NULL"
+                className={styles.checkboxControl}
+                checked={newColNotNull}
+                onChange={(e) => setNewColNotNull(e.target.checked)}
+              />
             </div>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnPrimary}`}
+            <Button
+              variant="solid"
+              tone="primary"
+              size="xs"
+              className={styles.actionSubmitBtn}
               onClick={handleAddColumn}
               disabled={!newColName.trim()}
               data-testid="cf-add-col-submit"
             >
               <PlusIcon size={12} />
               Add Column
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -318,53 +323,66 @@ export const TableEditor = ({
           Foreign Key Relations ({tableRelations.length})
         </span>
         <div className={styles.addForm}>
-          <select
-            className={styles.select}
-            value={fkSourceTable}
-            onChange={(e) => setFkSourceTable(e.target.value)}
-            aria-label="Referenced table"
-            data-testid="cf-add-fk-source"
-          >
-            {candidateTargets.slice(0, 100).map((t) => (
-              <option key={t.id} value={t.id}>
-                References {t.name}
-              </option>
-            ))}
-          </select>
-          <div className={styles.grid2}>
-            <select
-              className={`${styles.select} ${styles.monoInput}`}
-              value={fkTargetCol}
-              onChange={(e) => setFkTargetCol(e.target.value)}
-              aria-label="Local FK column"
-              data-testid="cf-add-fk-col"
+          <div className={styles.compactSelectField}>
+            <SelectField
+              label="Referenced Table"
+              className={styles.select}
+              value={fkSourceTable}
+              onChange={(e) => setFkSourceTable(e.target.value)}
+              aria-label="Referenced table"
+              data-testid="cf-add-fk-source"
             >
-              {table.columns.map((col) => (
-                <option key={col.name} value={col.name}>
-                  {col.name}
+              {candidateTargets.slice(0, 100).map((t) => (
+                <option key={t.id} value={t.id}>
+                  References {t.name}
                 </option>
               ))}
-            </select>
-            <select
-              className={styles.select}
-              value={fkCardinality}
-              onChange={(e) => setFkCardinality(e.target.value as Cardinality)}
-              aria-label="Cardinality"
-            >
-              <option value="ONE_TO_MANY">1 : N</option>
-              <option value="ONE_TO_ONE">1 : 1</option>
-            </select>
+            </SelectField>
           </div>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnPrimary}`}
+          <div className={styles.grid2}>
+            <div className={styles.compactSelectField}>
+              <SelectField
+                label="Local Column"
+                className={`${styles.select} ${styles.monoInput}`}
+                value={fkTargetCol}
+                onChange={(e) => setFkTargetCol(e.target.value)}
+                aria-label="Local FK column"
+                data-testid="cf-add-fk-col"
+              >
+                {table.columns.map((col) => (
+                  <option key={col.name} value={col.name}>
+                    {col.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <div className={styles.compactSelectField}>
+              <SelectField
+                label="Cardinality"
+                className={styles.select}
+                value={fkCardinality}
+                onChange={(e) =>
+                  setFkCardinality(e.target.value as Cardinality)
+                }
+                aria-label="Cardinality"
+              >
+                <option value="ONE_TO_MANY">1 : N</option>
+                <option value="ONE_TO_ONE">1 : 1</option>
+              </SelectField>
+            </div>
+          </div>
+          <Button
+            variant="solid"
+            tone="primary"
+            size="xs"
+            className={`${styles.actionSubmitBtn} ${styles.fullWidthBtn}`}
             onClick={handleAddRelation}
             disabled={!fkSourceTable || !fkTargetCol}
             data-testid="cf-add-fk-submit"
           >
             <PlusIcon size={12} />
             Add FK Relation
-          </button>
+          </Button>
         </div>
 
         <div className={styles.rowList}>
@@ -374,15 +392,17 @@ export const TableEditor = ({
                 {rel.sourceTable}.{rel.sourceColumn} → {rel.targetTable}.
                 {rel.targetColumn}
               </span>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnDanger}`}
+              <Button
+                variant="ghost"
+                tone="danger"
+                size="icon-xs"
+                className={styles.iconDeleteBtn}
                 onClick={() => engine.deleteRelation(rel.id)}
                 aria-label={`Delete relation ${rel.id}`}
                 data-testid={`cf-delete-fk-${rel.id}`}
               >
                 <TrashIcon size={12} />
-              </button>
+              </Button>
             </div>
           ))}
         </div>

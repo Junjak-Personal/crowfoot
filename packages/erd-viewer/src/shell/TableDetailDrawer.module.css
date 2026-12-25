@@ -3,11 +3,11 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(380px, 100%);
+  width: min(384px, 100%);
   display: flex;
   flex-direction: column;
-  background: var(--cf-bg-surface);
-  border-left: 1px solid var(--cf-border);
+  background: var(--card, var(--cf-bg-surface));
+  border-left: 1px solid var(--border, var(--cf-border));
   box-shadow: var(--cf-shadow-lg);
   z-index: var(--cf-z-drawer);
 }
@@ -18,7 +18,7 @@
   gap: 8px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--cf-border-subtle);
-  background: var(--cf-bg-elevated);
+  background: var(--secondary, var(--cf-bg-elevated));
 }
 
 .headerRow {
@@ -47,29 +47,18 @@
   font-size: 14px;
   font-weight: 600;
   font-family: var(--cf-font-mono);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .closeBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
   height: 26px;
-  border: 1px solid transparent;
-  border-radius: var(--cf-radius-xs);
-  background: transparent;
-  color: var(--cf-text-muted);
-  cursor: pointer;
+  border-color: transparent;
+  color: var(--muted-foreground, var(--cf-text-muted));
   flex-shrink: 0;
-}
-
-.closeBtn:hover {
-  background: var(--cf-bg-hover);
-  color: var(--cf-text-primary);
 }
 
 .comment {
@@ -83,7 +72,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: var(--cf-radius-sm);
   font-size: 11px;
   font-family: var(--cf-font-mono);
@@ -92,19 +81,19 @@
 .diffBannerAdded {
   background: var(--cf-diff-added-bg);
   color: var(--cf-diff-added);
-  border: 1px solid rgba(34, 197, 94, 0.3);
+  border: 1px solid rgba(74, 222, 128, 0.28);
 }
 
 .diffBannerRemoved {
   background: var(--cf-diff-removed-bg);
   color: var(--cf-diff-removed);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  border: 1px solid rgba(248, 113, 113, 0.28);
 }
 
 .diffBannerModified {
   background: var(--cf-diff-modified-bg);
   color: var(--cf-diff-modified);
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  border: 1px solid rgba(251, 191, 36, 0.28);
 }
 
 .actionsRow {
@@ -114,29 +103,55 @@
 }
 
 .actionBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-surface);
-  color: var(--cf-text-secondary);
+  padding: 0 8px;
   font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
+  gap: 5px;
+  background: var(--card, var(--cf-bg-surface));
+  border-color: var(--border, var(--cf-border));
+  color: var(--cf-text-secondary);
+  --button-glyph: 12px;
 }
 
 .actionBtn:hover {
+  color: var(--foreground, var(--cf-text-primary));
   background: var(--cf-bg-hover);
-  color: var(--cf-text-primary);
 }
 
 .actionBtnFocusActive {
   border-color: var(--cf-accent-focus);
   background: var(--cf-accent-focus-bg);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
+}
+
+.tabBar {
+  display: flex;
+  gap: 4px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--cf-border-subtle);
+  background: var(--card, var(--cf-bg-surface));
+}
+
+.tabBtn {
+  position: relative;
+  flex: 1;
+  height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  border-color: var(--border, var(--cf-border));
+  background: var(--background, var(--cf-bg-canvas));
+  color: var(--muted-foreground, var(--cf-text-muted));
+}
+
+.tabBtn:hover {
+  color: var(--foreground, var(--cf-text-primary));
+  background: var(--cf-bg-hover);
+}
+
+.tabBtnActive {
+  border-color: var(--accent-foreground, var(--cf-accent-fk));
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--foreground, var(--cf-text-primary));
 }
 
 .body {
@@ -162,13 +177,18 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
+}
+
+.sectionCount {
+  font-family: var(--cf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .colItem {
@@ -177,7 +197,7 @@
   gap: 4px;
   padding: 7px 9px;
   border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
+  background: var(--background, var(--cf-bg-canvas));
   border: 1px solid var(--cf-border-subtle);
   border-left: 3px solid transparent;
 }
@@ -216,7 +236,7 @@
   font-family: var(--cf-font-mono);
   font-size: 12px;
   font-weight: 500;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -230,7 +250,7 @@
 .colType {
   font-family: var(--cf-font-mono);
   font-size: 11px;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   flex-shrink: 0;
 }
 
@@ -238,58 +258,31 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  font-size: 10px;
+  gap: 4px;
 }
 
 .badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 5px;
-  border-radius: var(--cf-radius-xs);
+  padding: 2px 5px;
   font-family: var(--cf-font-mono);
   font-size: 10px;
   font-weight: 600;
+  line-height: 1.1;
+  border-radius: var(--cf-radius-xs);
 }
 
-.badgePk {
-  background: rgba(245, 158, 11, 0.16);
-  color: var(--cf-accent-pk);
-}
-
-.badgeFk {
-  background: rgba(56, 189, 248, 0.16);
-  color: var(--cf-accent-fk);
-}
-
-.badgeNotNull {
-  background: var(--cf-bg-elevated);
+.badgeSubtle {
+  border-color: var(--cf-border-subtle);
   color: var(--cf-text-secondary);
 }
 
-.badgeDefault {
-  background: var(--cf-bg-elevated);
-  color: var(--cf-text-muted);
-}
-
-.badgeAdded {
-  background: var(--cf-diff-added-bg);
-  color: var(--cf-diff-added);
-}
-
-.badgeRemoved {
-  background: var(--cf-diff-removed-bg);
-  color: var(--cf-diff-removed);
-}
-
-.badgeModified {
-  background: var(--cf-diff-modified-bg);
-  color: var(--cf-diff-modified);
+.badgeMuted {
+  border-color: var(--cf-border-subtle);
+  color: var(--muted-foreground, var(--cf-text-muted));
 }
 
 .colComment {
   font-size: 11px;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
 }
 
 .diffChangeLine {
@@ -304,7 +297,7 @@
   gap: 3px;
   padding: 7px 9px;
   border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
+  background: var(--background, var(--cf-bg-canvas));
   border: 1px solid var(--cf-border-subtle);
 }
 
@@ -319,7 +312,7 @@
   font-family: var(--cf-font-mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -328,7 +321,7 @@
 .metaDetail {
   font-family: var(--cf-font-mono);
   font-size: 11px;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   word-break: break-word;
 }
 
@@ -338,7 +331,7 @@
   gap: 6px;
   padding: 6px 8px;
   border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
+  background: var(--background, var(--cf-bg-canvas));
   border: 1px solid var(--cf-border-subtle);
 }
 
@@ -347,7 +340,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   border: none;
   background: transparent;
   padding: 0;
@@ -365,77 +358,41 @@
   font-family: var(--cf-font-mono);
   font-size: 12px;
   font-weight: 500;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .relatedJumpBtn:hover .relatedName {
-  color: var(--cf-accent-fk);
+  color: var(--accent-foreground, var(--cf-accent-fk));
 }
 
 .relatedMapping {
   font-family: var(--cf-font-mono);
   font-size: 10px;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .relatedFocusBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 24px;
   height: 24px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-xs);
-  background: var(--cf-bg-elevated);
+  border-color: var(--border, var(--cf-border));
+  background: var(--secondary, var(--cf-bg-elevated));
   color: var(--cf-text-secondary);
-  cursor: pointer;
   flex-shrink: 0;
 }
 
 .relatedFocusBtn:hover {
   border-color: var(--cf-accent-focus);
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
 }
 
 .emptyNote {
   font-size: 11px;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   padding: 4px 2px;
-}
-
-.tabBar {
-  display: flex;
-  gap: 4px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--cf-border-subtle);
-  background: var(--cf-bg-surface);
-}
-
-.tabBtn {
-  flex: 1;
-  height: 26px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-sm);
-  background: transparent;
-  color: var(--cf-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tabBtn:hover {
-  color: var(--cf-text-primary);
-  background: var(--cf-bg-hover);
-}
-
-.tabBtnActive {
-  border-color: var(--cf-accent-fk);
-  background: rgba(56, 189, 248, 0.14);
-  color: var(--cf-text-primary);
 }

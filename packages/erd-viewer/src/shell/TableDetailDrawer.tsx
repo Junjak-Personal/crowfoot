@@ -11,7 +11,8 @@ import type {
   SchemaDiffDocument,
   TableDiff,
 } from '@crowfoot/schema'
-import { useEffect, useMemo, useState } from 'react'
+import { Badge, Button } from '@junjak-personal/design-system'
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CloseIcon,
   EyeIcon,
@@ -132,6 +133,7 @@ export type TableDetailDrawerProps = {
 }
 
 const EMPTY_IDS: readonly string[] = []
+const DRAWER_TABS = ['inspect', 'edit'] as const
 
 export const TableDetailDrawer = ({
   engine,
@@ -153,6 +155,7 @@ export const TableDetailDrawer = ({
     shallowArrayEqual,
   )
   const [activeTab, setActiveTab] = useState<'inspect' | 'edit'>('inspect')
+  const tabListRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!editMode) setActiveTab('inspect')
@@ -186,6 +189,38 @@ export const TableDetailDrawer = ({
     engine?.toggleTableVisibility(table.id)
   }
 
+  const handleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    current: 'inspect' | 'edit',
+  ) => {
+    const idx = DRAWER_TABS.indexOf(current)
+    let nextIdx: number
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIdx = (idx - 1 + DRAWER_TABS.length) % DRAWER_TABS.length
+        break
+      case 'ArrowRight':
+        nextIdx = (idx + 1) % DRAWER_TABS.length
+        break
+      case 'Home':
+        nextIdx = 0
+        break
+      case 'End':
+        nextIdx = DRAWER_TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = DRAWER_TABS[nextIdx]
+    if (nextTab) {
+      setActiveTab(nextTab)
+      tabListRef.current
+        ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+        [nextIdx]?.focus()
+    }
+  }
+
   const diffBannerClass =
     tableDiff?.kind === 'added'
       ? styles.diffBannerAdded
@@ -212,15 +247,16 @@ export const TableDetailDrawer = ({
               {table.name}
             </h2>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             className={styles.closeBtn}
             onClick={onClose}
             aria-label="Close table details"
             data-testid="cf-drawer-close"
           >
-            <CloseIcon size={14} />
-          </button>
+            <CloseIcon size={13} />
+          </Button>
         </div>
 
         {table.comment ? (
@@ -237,71 +273,88 @@ export const TableDetailDrawer = ({
         ) : null}
 
         <div className={styles.actionsRow}>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             className={`${styles.actionBtn} ${isFocus1 ? styles.actionBtnFocusActive : ''}`}
+            aria-pressed={isFocus1}
             onClick={() => onFocusTable(table.id, 1)}
             data-testid="cf-drawer-focus-1"
           >
             <FocusIcon size={12} />
             Focus 1-hop
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             className={`${styles.actionBtn} ${isFocus2 ? styles.actionBtnFocusActive : ''}`}
+            aria-pressed={isFocus2}
             onClick={() => onFocusTable(table.id, 2)}
             data-testid="cf-drawer-focus-2"
           >
             <FocusIcon size={12} />
             Focus 2-hop
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             className={styles.actionBtn}
             onClick={handleCenter}
             data-testid="cf-drawer-center"
           >
             <FitViewIcon size={12} />
             Center
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             className={styles.actionBtn}
             onClick={handleToggleHidden}
             data-testid="cf-drawer-toggle-hide"
           >
             {isHidden ? <EyeIcon size={12} /> : <EyeOffIcon size={12} />}
             {isHidden ? 'Show' : 'Hide'}
-          </button>
+          </Button>
         </div>
       </div>
 
       {editMode && engine ? (
-        <div className={styles.tabBar} role="tablist" aria-label="Drawer mode">
-          <button
-            type="button"
+        <div
+          ref={tabListRef}
+          className={styles.tabBar}
+          role="tablist"
+          aria-label="Drawer mode"
+        >
+          <Button
+            variant="outline"
+            size="xs"
             role="tab"
             aria-selected={activeTab === 'inspect'}
+            tabIndex={activeTab === 'inspect' ? 0 : -1}
             className={`${styles.tabBtn} ${activeTab === 'inspect' ? styles.tabBtnActive : ''}`}
+            onKeyDown={(e) => handleTabKeyDown(e, 'inspect')}
             onClick={() => setActiveTab('inspect')}
             data-testid="cf-drawer-tab-inspect"
           >
             Inspect
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="tab"
             aria-selected={activeTab === 'edit'}
+            tabIndex={activeTab === 'edit' ? 0 : -1}
             className={`${styles.tabBtn} ${activeTab === 'edit' ? styles.tabBtnActive : ''}`}
+            onKeyDown={(e) => handleTabKeyDown(e, 'edit')}
             onClick={() => setActiveTab('edit')}
             data-testid="cf-drawer-tab-edit"
           >
             Edit Schema
-          </button>
+          </Button>
         </div>
       ) : null}
 
-      <div className={styles.body}>
+      <div className={styles.body} role="tabpanel">
         {editMode && engine && activeTab === 'edit' ? (
           <TableEditor
             engine={engine}
@@ -314,7 +367,9 @@ export const TableDetailDrawer = ({
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
                 <span>Columns</span>
-                <span>{table.columns.length}</span>
+                <span className={styles.sectionCount}>
+                  {table.columns.length}
+                </span>
               </div>
               <div className={styles.list} data-testid="cf-drawer-columns">
                 {table.columns.map((col) => (
@@ -325,14 +380,14 @@ export const TableDetailDrawer = ({
                     <div className={styles.colTop}>
                       <div className={styles.colNameGroup}>
                         {col.isPrimaryKey ? (
-                          <span className={`${styles.badge} ${styles.badgePk}`}>
+                          <Badge tone="warning" className={styles.badge}>
                             PK
-                          </span>
+                          </Badge>
                         ) : null}
                         {col.isForeignKey ? (
-                          <span className={`${styles.badge} ${styles.badgeFk}`}>
+                          <Badge tone="info" className={styles.badge}>
                             FK
-                          </span>
+                          </Badge>
                         ) : null}
                         <span
                           className={`${styles.colName} ${col.diff?.kind === 'removed' ? styles.colNameStrike : ''}`}
@@ -343,50 +398,52 @@ export const TableDetailDrawer = ({
                       <span className={styles.colType}>{col.type}</span>
                     </div>
 
-                    <div className={styles.colMetaRow}>
-                      {col.notNull ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeNotNull}`}
-                        >
-                          NOT NULL
-                        </span>
-                      ) : null}
-                      {col.defaultValue !== null ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeDefault}`}
-                        >
-                          DEFAULT {String(col.defaultValue)}
-                        </span>
-                      ) : null}
-                      {col.generated !== undefined ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeDefault}`}
-                        >
-                          GENERATED ({col.generated})
-                        </span>
-                      ) : null}
-                      {col.diff?.kind === 'added' ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeAdded}`}
-                        >
-                          ADDED
-                        </span>
-                      ) : null}
-                      {col.diff?.kind === 'removed' ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeRemoved}`}
-                        >
-                          REMOVED
-                        </span>
-                      ) : null}
-                      {col.diff?.kind === 'modified' ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeModified}`}
-                        >
-                          MODIFIED
-                        </span>
-                      ) : null}
-                    </div>
+                    {col.notNull ||
+                    col.defaultValue !== null ||
+                    col.generated !== undefined ||
+                    col.diff ? (
+                      <div className={styles.colMetaRow}>
+                        {col.notNull ? (
+                          <Badge
+                            tone="neutral"
+                            className={`${styles.badge} ${styles.badgeSubtle}`}
+                          >
+                            NOT NULL
+                          </Badge>
+                        ) : null}
+                        {col.defaultValue !== null ? (
+                          <Badge
+                            tone="neutral"
+                            className={`${styles.badge} ${styles.badgeMuted}`}
+                          >
+                            DEFAULT {String(col.defaultValue)}
+                          </Badge>
+                        ) : null}
+                        {col.generated !== undefined ? (
+                          <Badge
+                            tone="neutral"
+                            className={`${styles.badge} ${styles.badgeMuted}`}
+                          >
+                            GENERATED ({col.generated})
+                          </Badge>
+                        ) : null}
+                        {col.diff?.kind === 'added' ? (
+                          <Badge tone="success" className={styles.badge}>
+                            ADDED
+                          </Badge>
+                        ) : null}
+                        {col.diff?.kind === 'removed' ? (
+                          <Badge tone="danger" className={styles.badge}>
+                            REMOVED
+                          </Badge>
+                        ) : null}
+                        {col.diff?.kind === 'modified' ? (
+                          <Badge tone="warning" className={styles.badge}>
+                            MODIFIED
+                          </Badge>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     {col.diff?.kind === 'modified'
                       ? col.diff.changes.map((chg) => (
@@ -411,7 +468,7 @@ export const TableDetailDrawer = ({
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
                 <span>Indexes</span>
-                <span>{indexes.length}</span>
+                <span className={styles.sectionCount}>{indexes.length}</span>
               </div>
               {indexes.length === 0 ? (
                 <div className={styles.emptyNote}>No indexes defined</div>
@@ -422,15 +479,16 @@ export const TableDetailDrawer = ({
                       <div className={styles.metaCardTop}>
                         <span className={styles.metaName}>{idx.name}</span>
                         {idx.unique ? (
-                          <span className={`${styles.badge} ${styles.badgePk}`}>
+                          <Badge tone="warning" className={styles.badge}>
                             UNIQUE
-                          </span>
+                          </Badge>
                         ) : (
-                          <span
-                            className={`${styles.badge} ${styles.badgeDefault}`}
+                          <Badge
+                            tone="neutral"
+                            className={`${styles.badge} ${styles.badgeMuted}`}
                           >
                             {idx.type}
-                          </span>
+                          </Badge>
                         )}
                       </div>
                       <div className={styles.metaDetail}>
@@ -446,7 +504,9 @@ export const TableDetailDrawer = ({
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
                 <span>Constraints</span>
-                <span>{constraints.length}</span>
+                <span className={styles.sectionCount}>
+                  {constraints.length}
+                </span>
               </div>
               {constraints.length === 0 ? (
                 <div className={styles.emptyNote}>No constraints defined</div>
@@ -459,11 +519,12 @@ export const TableDetailDrawer = ({
                     <div key={c.name} className={styles.metaCard}>
                       <div className={styles.metaCardTop}>
                         <span className={styles.metaName}>{c.name}</span>
-                        <span
-                          className={`${styles.badge} ${styles.badgeDefault}`}
+                        <Badge
+                          tone="neutral"
+                          className={`${styles.badge} ${styles.badgeMuted}`}
                         >
                           {c.type}
-                        </span>
+                        </Badge>
                       </div>
                       <div className={styles.metaDetail}>
                         {formatConstraintDetail(c)}
@@ -477,7 +538,7 @@ export const TableDetailDrawer = ({
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
                 <span>Related Tables</span>
-                <span>{related.length}</span>
+                <span className={styles.sectionCount}>{related.length}</span>
               </div>
               {related.length === 0 ? (
                 <div className={styles.emptyNote}>
@@ -494,26 +555,22 @@ export const TableDetailDrawer = ({
                         data-testid={`cf-related-table-${entry.otherTableId}`}
                       >
                         <span className={styles.relatedTop}>
-                          <span className={`${styles.badge} ${styles.badgeFk}`}>
+                          <Badge tone="info" className={styles.badge}>
                             {entry.direction === 'outbound' ? '→' : '←'}{' '}
                             {formatCardinality(entry.cardinality)}
-                          </span>
+                          </Badge>
                           <span className={styles.relatedName}>
                             {entry.otherTableId}
                           </span>
                           {entry.diffKind === 'added' ? (
-                            <span
-                              className={`${styles.badge} ${styles.badgeAdded}`}
-                            >
+                            <Badge tone="success" className={styles.badge}>
                               +
-                            </span>
+                            </Badge>
                           ) : null}
                           {entry.diffKind === 'removed' ? (
-                            <span
-                              className={`${styles.badge} ${styles.badgeRemoved}`}
-                            >
+                            <Badge tone="danger" className={styles.badge}>
                               -
-                            </span>
+                            </Badge>
                           ) : null}
                         </span>
                         <span className={styles.relatedMapping}>
@@ -521,14 +578,15 @@ export const TableDetailDrawer = ({
                           {entry.targetTable}.{entry.targetColumn}
                         </span>
                       </button>
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
                         className={styles.relatedFocusBtn}
                         onClick={() => onFocusTable(entry.otherTableId, 1)}
                         aria-label={`Focus 1-hop on ${entry.otherTableId}`}
                       >
                         <FocusIcon size={12} />
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>

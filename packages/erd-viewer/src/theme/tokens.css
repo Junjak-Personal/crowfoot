@@ -1,30 +1,30 @@
 :root {
   --cf-bg-canvas: #0f1115;
-  --cf-bg-surface: #161922;
-  --cf-bg-elevated: #1e2330;
-  --cf-bg-hover: #252b3b;
-  --cf-bg-active: #2b3347;
-  --cf-bg-glass: rgba(22, 25, 34, 0.92);
+  --cf-bg-surface: #141821;
+  --cf-bg-elevated: #1c2230;
+  --cf-bg-hover: #242b3d;
+  --cf-bg-active: #2a3348;
+  --cf-bg-glass: rgba(20, 24, 33, 0.94);
 
-  --cf-border: #2e3545;
-  --cf-border-subtle: #222836;
-  --cf-border-strong: #3f485e;
+  --cf-border: #2a3242;
+  --cf-border-subtle: #202736;
+  --cf-border-strong: #3b4559;
 
   --cf-text-primary: #f1f5f9;
   --cf-text-secondary: #cbd5e1;
-  --cf-text-muted: #7c879d;
+  --cf-text-muted: #8b97ad;
 
   --cf-accent-pk: #f59e0b;
   --cf-accent-fk: #38bdf8;
   --cf-accent-focus: #a855f7;
   --cf-accent-focus-bg: rgba(168, 85, 247, 0.16);
 
-  --cf-diff-added: #22c55e;
-  --cf-diff-added-bg: rgba(34, 197, 94, 0.14);
-  --cf-diff-removed: #ef4444;
-  --cf-diff-removed-bg: rgba(239, 68, 68, 0.14);
-  --cf-diff-modified: #f59e0b;
-  --cf-diff-modified-bg: rgba(245, 158, 11, 0.14);
+  --cf-diff-added: #4ade80;
+  --cf-diff-added-bg: rgba(34, 197, 94, 0.13);
+  --cf-diff-removed: #f87171;
+  --cf-diff-removed-bg: rgba(239, 68, 68, 0.13);
+  --cf-diff-modified: #fbbf24;
+  --cf-diff-modified-bg: rgba(245, 158, 11, 0.13);
 
   --cf-tint-sky: #38bdf8;
   --cf-tint-teal: #14b8a6;
@@ -37,19 +37,26 @@
   --cf-tint-indigo: #6366f1;
   --cf-tint-steel: #64748b;
 
-  --cf-font-sans:
-    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --cf-font-sans: var(
+    --ds-font-sans,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    "Segoe UI",
+    Roboto,
+    sans-serif
+  );
   --cf-font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     monospace;
 
-  --cf-radius-xs: 4px;
-  --cf-radius-sm: 6px;
-  --cf-radius-md: 8px;
-  --cf-radius-lg: 12px;
+  --cf-radius-xs: var(--ds-radius-badge, 4px);
+  --cf-radius-sm: var(--ds-radius-control, 6px);
+  --cf-radius-md: var(--ds-radius-card, 9px);
+  --cf-radius-lg: var(--ds-radius-dialog, 12px);
 
-  --cf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --cf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.56);
+  --cf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --cf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.58);
 
   --cf-z-toolbar: 20;
   --cf-z-pane: 25;
@@ -60,14 +67,34 @@
   --cf-z-tooltip: 90;
 }
 
+/* Harmonize J-DS semantic tokens with Crowfoot's dark ERD canvas palette */
 .cf-root {
+  --background: #0f1115;
+  --foreground: #f1f5f9;
+  --card: #141821;
+  --secondary: #1c2230;
+  --muted-foreground: #8b97ad;
+  --border: #2a3242;
+  --border-strong: #3b4559;
+  --ds-field-border: #353f52;
+  --info: #38bdf8;
+  --info-fill: #0284c7;
+  --success: #4ade80;
+  --success-fill: #15803d;
+  --warning: #fbbf24;
+  --warning-fill: #b45309;
+  --danger: #f87171;
+  --danger-fill: #b91c1c;
+  --destructive: #f87171;
+  --destructive-fill: #b91c1c;
+
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background: var(--cf-bg-canvas);
-  color: var(--cf-text-primary);
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--cf-font-sans);
   font-size: 13px;
   line-height: 1.4;
@@ -82,13 +109,6 @@
   box-sizing: border-box;
 }
 
-.cf-root button,
-.cf-root input,
-.cf-root select {
-  font-family: inherit;
-  color: inherit;
-}
-
 .cf-root ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -99,12 +119,12 @@
 }
 
 .cf-root ::-webkit-scrollbar-thumb {
-  background: var(--cf-border);
+  background: var(--border);
   border-radius: 999px;
 }
 
 .cf-root ::-webkit-scrollbar-thumb:hover {
-  background: var(--cf-border-strong);
+  background: var(--border-strong);
 }
 
 @keyframes cf-spin {

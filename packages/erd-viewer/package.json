@@ -10,6 +10,7 @@
   "dependencies": {
     "@crowfoot/erd-engine": "workspace:*",
     "@crowfoot/schema": "workspace:*",
+    "@junjak-personal/design-system": "0.8.0",
     "@tanstack/react-virtual": "3.15.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
