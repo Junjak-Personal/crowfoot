@@ -1,8 +1,4 @@
-<!-- Added in crowfoot; not part of the original Liam ERD source.
-     See the NOTICE file at the repository root.
-
-     Same geometry as CrowfootLogoMark (packages/ui/src/logos), drawn in the
-     brand amber instead of currentColor so it reads on both GitHub themes. -->
+<!-- Brand mark for crowfoot, drawn in brand amber (#F59E0B) so it reads on both light and dark themes. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24"
      fill="none" stroke="#F59E0B" stroke-width="2"
      stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="crowfoot">
