@@ -23,10 +23,12 @@ type ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue | null>(null)
 
-const VARIANT_ACCENT: Readonly<Record<ToastVariant, string>> = {
+const VARIANT_BORDER: Readonly<Record<ToastVariant, string>> = {
   info: 'var(--border-strong, var(--cf-border-strong))',
-  success: 'var(--success, var(--cf-diff-added))',
-  error: 'var(--danger, var(--cf-diff-removed))',
+  success:
+    'color-mix(in srgb, var(--success, var(--cf-diff-added)) 42%, var(--border, var(--cf-border)))',
+  error:
+    'color-mix(in srgb, var(--danger, var(--cf-diff-removed)) 45%, var(--border, var(--cf-border)))',
 }
 
 /**
@@ -93,12 +95,10 @@ export const RootToastProvider = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                padding: '8px 12px',
-                borderRadius: 'var(--cf-radius-md)',
+                padding: '7px 11px',
+                borderRadius: 'var(--cf-radius-sm)',
                 background: 'var(--card, var(--cf-bg-elevated))',
-                border:
-                  '1px solid var(--border-strong, var(--cf-border-strong))',
-                borderLeft: `3px solid ${VARIANT_ACCENT[toast.variant]}`,
+                border: `1px solid ${VARIANT_BORDER[toast.variant]}`,
                 color: 'var(--foreground, var(--cf-text-primary))',
                 fontFamily: 'var(--cf-font-sans)',
                 fontSize: 12,

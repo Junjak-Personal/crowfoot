@@ -341,14 +341,6 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                       }}
                       data-testid={`cf-hud-group-opt-${group.id}`}
                     >
-                      <span
-                        className={styles.dot}
-                        style={{
-                          background: group.color
-                            ? `var(--cf-tint-${group.color})`
-                            : 'var(--cf-border-strong)',
-                        }}
-                      />
                       <span>{group.name}</span>
                     </Button>
                   ))}

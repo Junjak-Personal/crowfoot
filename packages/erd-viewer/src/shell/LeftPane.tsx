@@ -4,12 +4,7 @@ import type {
   ErdGroup,
   ErdTable,
 } from '@crowfoot/erd-engine'
-import {
-  Badge,
-  type BadgeTone,
-  Button,
-  Input,
-} from '@junjak-personal/design-system'
+import { Button, Input } from '@junjak-personal/design-system'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useRef, useState } from 'react'
 import {
@@ -37,18 +32,18 @@ const EMPTY_IDS: readonly string[] = []
 
 const DIFF_SYMBOL: Readonly<Record<DiffKind, string>> = {
   added: '+',
-  removed: '-',
+  removed: '−',
   modified: '~',
 }
 
-const DIFF_TONE: Readonly<Record<DiffKind, BadgeTone>> = {
-  added: 'success',
-  removed: 'danger',
-  modified: 'warning',
+const DIFF_CLASS: Readonly<Record<DiffKind, string>> = {
+  added: styles.diffAdded ?? '',
+  removed: styles.diffRemoved ?? '',
+  modified: styles.diffModified ?? '',
 }
 
-const GROUP_ROW_HEIGHT = 32
-const TABLE_ROW_HEIGHT = 34
+const GROUP_ROW_HEIGHT = 30
+const TABLE_ROW_HEIGHT = 32
 
 export const LeftPane = ({
   engine,
@@ -244,17 +239,11 @@ export const LeftPane = ({
                       ) : (
                         <ChevronDownIcon size={12} />
                       )}
-                      {row.color ? (
-                        <span
-                          className={styles.groupDot}
-                          style={{ background: `var(--cf-tint-${row.color})` }}
-                        />
-                      ) : null}
                       <span className={styles.groupName}>{row.name}</span>
                       {row.changedCount > 0 ? (
-                        <Badge tone="warning" className={styles.groupDelta}>
-                          Δ {row.changedCount}
-                        </Badge>
+                        <span className={styles.groupDelta}>
+                          Δ{row.changedCount}
+                        </span>
                       ) : null}
                       <span className={styles.groupCount}>
                         {row.totalCount}
@@ -289,12 +278,11 @@ export const LeftPane = ({
                     >
                       <span className={styles.tableName}>{row.table.name}</span>
                       {diffKind ? (
-                        <Badge
-                          tone={DIFF_TONE[diffKind]}
-                          className={styles.diffBadge}
+                        <span
+                          className={`${styles.diffMark} ${DIFF_CLASS[diffKind]}`}
                         >
                           {DIFF_SYMBOL[diffKind]}
-                        </Badge>
+                        </span>
                       ) : null}
                       <span className={styles.colCount}>
                         {row.table.columns.length}

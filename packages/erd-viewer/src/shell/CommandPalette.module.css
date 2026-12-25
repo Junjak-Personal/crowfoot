@@ -96,11 +96,16 @@
 }
 
 .kindTag {
+  min-width: 24px;
   font-size: 10px;
   font-family: var(--cf-font-mono);
   font-weight: 600;
-  padding: 2px 5px;
+  color: var(--muted-foreground, var(--cf-text-muted));
   flex-shrink: 0;
+}
+
+.kindTagColumn {
+  color: var(--accent-foreground, var(--cf-accent-fk));
 }
 
 .itemTitle {
@@ -118,31 +123,44 @@
 .itemMeta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .typePill {
   font-size: 11px;
   font-family: var(--cf-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground, var(--cf-text-muted));
 }
 
-.groupPill {
-  font-size: 10px;
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: 999px;
+.groupLabel {
+  font-size: 11px;
+  color: var(--cf-text-secondary);
   max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.diffDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.diffMark {
+  font-family: var(--cf-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 10px;
+  text-align: center;
+}
+
+.diffAdded {
+  color: var(--cf-diff-added);
+}
+
+.diffRemoved {
+  color: var(--cf-diff-removed);
+}
+
+.diffModified {
+  color: var(--cf-diff-modified);
 }
 
 .footer {

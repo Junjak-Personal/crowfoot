@@ -321,10 +321,6 @@ export class Canvas2DRenderer {
     ctx.fillStyle = this.theme.background
     ctx.fillRect(0, 0, width, height)
 
-    if (lodTier !== 'group-only') {
-      this.drawDotGrid(ctx, width, height, camera)
-    }
-
     ctx.translate(camera.x, camera.y)
     ctx.scale(camera.zoom, camera.zoom)
 
@@ -433,7 +429,7 @@ export class Canvas2DRenderer {
 
       ctx.save()
       const strokeWidth =
-        (isActive || isSelected ? 2.5 : 1.75) / Math.min(1, camera.zoom * 1.4)
+        (isActive || isSelected ? 1.5 : 1.25) / Math.min(1, camera.zoom * 1.4)
       ctx.lineWidth = strokeWidth
       ctx.strokeStyle = isSelected
         ? this.theme.tableBorderSelected
@@ -442,11 +438,11 @@ export class Canvas2DRenderer {
           : this.theme.tableBorderHighlight
       traceRoundedRect(
         ctx,
-        box.x - 1,
-        box.y - 1,
-        box.width + 2,
-        box.height + 2,
-        8,
+        box.x - 0.5,
+        box.y - 0.5,
+        box.width + 1,
+        box.height + 1,
+        7,
       )
       ctx.stroke()
       ctx.restore()
@@ -562,30 +558,6 @@ export class Canvas2DRenderer {
     ctx.restore()
   }
 
-  private drawDotGrid(
-    ctx: CanvasContext,
-    width: number,
-    height: number,
-    camera: ErdCamera,
-  ): void {
-    const baseGap = 24
-    const scaledGap = baseGap * camera.zoom
-    if (scaledGap < 9) return
-
-    const offsetX = ((camera.x % scaledGap) + scaledGap) % scaledGap
-    const offsetY = ((camera.y % scaledGap) + scaledGap) % scaledGap
-
-    ctx.fillStyle = this.theme.dotColor
-    const radius = Math.max(0.8, Math.min(1.4, camera.zoom * 1.1))
-    ctx.beginPath()
-    for (let x = offsetX; x < width; x += scaledGap) {
-      for (let y = offsetY; y < height; y += scaledGap) {
-        ctx.rect(x - radius * 0.5, y - radius * 0.5, radius, radius)
-      }
-    }
-    ctx.fill()
-  }
-
   private drawGroupBackdrops(
     ctx: CanvasContext,
     input: RenderSceneInput,
@@ -602,13 +574,27 @@ export class Canvas2DRenderer {
 
       ctx.save()
       if (!isGroupOnly) {
-        ctx.fillStyle = withAlpha(tintHex, isSelected ? 0.14 : 0.06)
-        ctx.strokeStyle = isSelected ? tintHex : withAlpha(tintHex, 0.55)
+        ctx.fillStyle = withAlpha(tintHex, isSelected ? 0.08 : 0.03)
+        ctx.strokeStyle = isSelected
+          ? withAlpha(tintHex, 0.55)
+          : withAlpha(tintHex, 0.22)
         ctx.lineWidth =
-          (isSelected ? 2 : 1.25) / Math.max(0.35, input.camera.zoom)
-        if (!isSelected) {
-          ctx.setLineDash([8, 6])
-        }
+          (isSelected ? 1.5 : 1) / Math.max(0.35, input.camera.zoom)
+        traceRoundedRect(
+          ctx,
+          gm.box.x,
+          gm.box.y,
+          gm.box.width,
+          gm.box.height,
+          8,
+        )
+        ctx.fill()
+        ctx.stroke()
+      } else {
+        // Subtle region halo in group-only overview
+        ctx.fillStyle = withAlpha(tintHex, 0.05)
+        ctx.strokeStyle = withAlpha(tintHex, 0.24)
+        ctx.lineWidth = 1.25 / Math.max(0.12, input.camera.zoom)
         traceRoundedRect(
           ctx,
           gm.box.x,
@@ -616,21 +602,6 @@ export class Canvas2DRenderer {
           gm.box.width,
           gm.box.height,
           10,
-        )
-        ctx.fill()
-        ctx.stroke()
-      } else {
-        // Subtle region halo in group-only overview
-        ctx.fillStyle = withAlpha(tintHex, 0.08)
-        ctx.strokeStyle = withAlpha(tintHex, 0.35)
-        ctx.lineWidth = 1.5 / Math.max(0.12, input.camera.zoom)
-        traceRoundedRect(
-          ctx,
-          gm.box.x,
-          gm.box.y,
-          gm.box.width,
-          gm.box.height,
-          14,
         )
         ctx.fill()
         ctx.stroke()
@@ -642,7 +613,7 @@ export class Canvas2DRenderer {
   private drawGroupHeaders(ctx: CanvasContext, input: RenderSceneInput): void {
     const scale = computeLabelCounterScale(input.camera.zoom)
     const isGroupOnly = input.lodTier === 'group-only'
-    const fontSize = Math.round((isGroupOnly ? 17 : 13) * scale)
+    const fontSize = Math.round((isGroupOnly ? 16 : 12) * scale)
     const font = `600 ${fontSize}px ${this.theme.fontSans}`
     ctx.font = font
 
@@ -662,10 +633,10 @@ export class Canvas2DRenderer {
           : ''
       const fullLabel = `${title}${diffLabel}`
       const textW = ctx.measureText(fullLabel).width
-      const padX = Math.round(12 * scale)
+      const padX = Math.round(10 * scale)
       const pillW = textW + padX * 2
       const pillH = isGroupOnly
-        ? fontSize + Math.round(6 * scale) * 2
+        ? fontSize + Math.round(5 * scale) * 2
         : Math.round(GEOMETRY_CONSTANTS.GROUP_HEADER_HEIGHT * scale)
 
       const pillX = isGroupOnly
@@ -676,21 +647,27 @@ export class Canvas2DRenderer {
         : gm.box.y - pillH - GEOMETRY_CONSTANTS.GROUP_HEADER_OFFSET_Y * scale
 
       ctx.save()
-      ctx.fillStyle = isSelected ? tintHex : this.theme.groupChipBg
-      ctx.strokeStyle = tintHex
-      ctx.lineWidth = 1.2 * scale
-      traceRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5)
+      ctx.fillStyle = isSelected
+        ? withAlpha(tintHex, 0.22)
+        : this.theme.groupChipBg
+      ctx.strokeStyle = isSelected
+        ? withAlpha(tintHex, 0.65)
+        : withAlpha(tintHex, 0.3)
+      ctx.lineWidth = 1 * scale
+      traceRoundedRect(ctx, pillX, pillY, pillW, pillH, 5 * scale)
       ctx.fill()
       ctx.stroke()
 
-      ctx.fillStyle = isSelected ? '#0f1115' : this.theme.groupChipText
+      ctx.fillStyle = isSelected
+        ? this.theme.textPrimary
+        : this.theme.groupChipText
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'left'
       ctx.fillText(title, pillX + padX, pillY + pillH * 0.5 + 0.5)
 
       if (diffLabel) {
         const titleW = ctx.measureText(title).width
-        ctx.fillStyle = isSelected ? '#0f1115' : this.theme.diffModified
+        ctx.fillStyle = this.theme.diffModified
         ctx.fillText(
           diffLabel,
           pillX + padX + titleW,
@@ -1092,7 +1069,7 @@ export class Canvas2DRenderer {
     ctx.clip()
 
     // Header band
-    ctx.fillStyle = tint ? withAlpha(tint, 0.24) : this.theme.tableHeaderBg
+    ctx.fillStyle = tint ? withAlpha(tint, 0.14) : this.theme.tableHeaderBg
     ctx.fillRect(x, y, width, headerH)
 
     // Header bottom divider
@@ -1102,7 +1079,7 @@ export class Canvas2DRenderer {
     // Table icon (small grid glyph)
     const iconX = x + GEOMETRY_CONSTANTS.HORIZONTAL_PADDING
     const iconY = y + headerH * 0.5 - 5
-    ctx.strokeStyle = tint ?? this.theme.textSecondary
+    ctx.strokeStyle = tint ?? this.theme.textMuted
     ctx.lineWidth = 1.2
     ctx.strokeRect(iconX, iconY, 10, 10)
     ctx.beginPath()
@@ -1116,7 +1093,7 @@ export class Canvas2DRenderer {
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
     const nameX = iconX + GEOMETRY_CONSTANTS.ICON_SLOT_WIDTH
-    const badgeReserve = diff ? 24 : 0
+    const badgeReserve = diff ? 18 : 0
     const title = truncateText(
       ctx,
       table.name,
@@ -1127,7 +1104,7 @@ export class Canvas2DRenderer {
     )
     ctx.fillText(title, nameX, y + headerH * 0.5 + 0.5)
 
-    // Table-level diff badge (+ / - / ~)
+    // Table-level diff glyph (+ / − / ~)
     if (diff) {
       const badgeColor =
         diff.kind === 'added'
@@ -1137,15 +1114,14 @@ export class Canvas2DRenderer {
             : this.theme.diffModified
       const badgeText =
         diff.kind === 'added' ? '+' : diff.kind === 'removed' ? '−' : '~'
-      const bx = x + width - 22
-      const by = y + headerH * 0.5 - 8
-      traceRoundedRect(ctx, bx, by, 16, 16, 4)
-      ctx.fillStyle = withAlpha(badgeColor, 0.22)
-      ctx.fill()
-      ctx.font = `700 11px ${this.theme.fontMono}`
+      ctx.font = `700 12px ${this.theme.fontMono}`
       ctx.fillStyle = badgeColor
-      ctx.textAlign = 'center'
-      ctx.fillText(badgeText, bx + 8, by + 8.5)
+      ctx.textAlign = 'right'
+      ctx.fillText(
+        badgeText,
+        x + width - GEOMETRY_CONSTANTS.HORIZONTAL_PADDING,
+        y + headerH * 0.5 + 0.5,
+      )
     }
 
     // Column rows
@@ -1166,14 +1142,6 @@ export class Canvas2DRenderer {
               ? this.theme.diffRemovedBg
               : this.theme.diffModifiedBg
         ctx.fillRect(x, ry, width, rowH)
-
-        ctx.fillStyle =
-          colDiff.kind === 'added'
-            ? this.theme.diffAdded
-            : colDiff.kind === 'removed'
-              ? this.theme.diffRemoved
-              : this.theme.diffModified
-        ctx.fillRect(x, ry, 3, rowH)
       }
 
       if (i > 0) {
@@ -1203,9 +1171,13 @@ export class Canvas2DRenderer {
       // Column name (left-aligned)
       ctx.font = colFont
       ctx.fillStyle =
-        colDiff?.kind === 'removed'
-          ? this.theme.textMuted
-          : this.theme.textPrimary
+        colDiff?.kind === 'added'
+          ? this.theme.diffAdded
+          : colDiff?.kind === 'modified'
+            ? this.theme.diffModified
+            : colDiff?.kind === 'removed'
+              ? this.theme.textMuted
+              : this.theme.textPrimary
       ctx.textAlign = 'left'
       const colNameMaxW =
         width -
@@ -1232,18 +1204,19 @@ export class Canvas2DRenderer {
     // Outer card border
     traceRoundedRect(ctx, x, y, width, height, 7)
     if (diff) {
-      ctx.strokeStyle =
+      const diffColor =
         diff.kind === 'added'
           ? this.theme.diffAdded
           : diff.kind === 'removed'
             ? this.theme.diffRemoved
             : this.theme.diffModified
-      ctx.lineWidth = diff.kind === 'removed' ? 1.5 : 2
+      ctx.strokeStyle = withAlpha(diffColor, 0.58)
+      ctx.lineWidth = 1.25
       if (diff.kind === 'removed') {
-        ctx.setLineDash([6, 4])
+        ctx.setLineDash([5, 4])
       }
     } else {
-      ctx.strokeStyle = tint ? withAlpha(tint, 0.75) : this.theme.tableBorder
+      ctx.strokeStyle = tint ? withAlpha(tint, 0.45) : this.theme.tableBorder
       ctx.lineWidth = 1
     }
     ctx.stroke()

@@ -1,20 +1,22 @@
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sectionTitle {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--cf-border-subtle);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--muted-foreground, var(--cf-text-muted));
 }
 
@@ -23,10 +25,12 @@
 }
 
 .compactField label {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--cf-border-subtle);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--muted-foreground, var(--cf-text-muted));
 }
 
@@ -36,8 +40,8 @@
 
 .compactSelectField label {
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--muted-foreground, var(--cf-text-muted));
 }
 
@@ -83,17 +87,23 @@
 .rowList {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
 .colCard {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--background, var(--cf-bg-canvas));
-  border: 1px solid var(--cf-border-subtle);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cf-border-subtle);
+}
+
+.colCard:first-child {
+  padding-top: 2px;
+}
+
+.colCard:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
 }
 
 .grid2 {
@@ -108,13 +118,13 @@
   justify-content: space-between;
   gap: 8px;
   min-height: 26px;
-  padding-top: 2px;
+  padding-top: 1px;
 }
 
 .checkboxGroup {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .checkboxGroup label {
@@ -166,10 +176,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 9px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--secondary, var(--cf-bg-elevated));
-  border: 1px solid var(--border, var(--cf-border));
+  padding: 2px 0 4px;
 }
 
 .relRow {
@@ -177,10 +184,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 6px 5px 9px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--background, var(--cf-bg-canvas));
-  border: 1px solid var(--cf-border-subtle);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cf-border-subtle);
+}
+
+.relRow:last-child {
+  border-bottom: none;
 }
 
 .relLabel {

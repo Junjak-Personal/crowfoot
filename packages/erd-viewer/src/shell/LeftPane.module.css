@@ -1,7 +1,7 @@
 .pane {
   position: relative;
-  width: 288px;
-  min-width: 288px;
+  width: 280px;
+  min-width: 280px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -36,7 +36,7 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--cf-text-secondary);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .count {
@@ -138,21 +138,23 @@
   top: 0;
   left: 0;
   width: 100%;
+  padding: 0 6px;
 }
 
 .groupRow {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   gap: 6px;
   border: none;
+  border-radius: var(--cf-radius-xs);
   background: transparent;
-  color: var(--cf-text-secondary);
+  color: var(--muted-foreground, var(--cf-text-muted));
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
 }
@@ -162,15 +164,9 @@
   color: var(--foreground, var(--cf-text-primary));
 }
 
-.groupDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .groupName {
   flex: 1;
+  color: var(--cf-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -178,9 +174,10 @@
 
 .groupDelta {
   font-family: var(--cf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 999px;
+  font-weight: 600;
+  color: var(--cf-diff-modified);
 }
 
 .groupCount {
@@ -188,16 +185,18 @@
   font-variant-numeric: tabular-nums;
   font-size: 10px;
   color: var(--muted-foreground, var(--cf-text-muted));
+  min-width: 16px;
+  text-align: right;
 }
 
 .tableRow {
-  height: 34px;
-  padding: 0 8px 0 22px;
+  height: 30px;
+  padding: 0 4px 0 18px;
   display: flex;
   align-items: center;
   gap: 6px;
+  border-radius: var(--cf-radius-xs);
   cursor: pointer;
-  border-left: 2px solid transparent;
 }
 
 .tableRow:hover {
@@ -206,11 +205,10 @@
 
 .tableRowActive {
   background: var(--cf-bg-active);
-  border-left-color: var(--cf-accent-pk);
 }
 
 .tableRowHidden {
-  opacity: 0.48;
+  opacity: 0.45;
 }
 
 .tableSelectBtn {
@@ -235,18 +233,31 @@
   white-space: nowrap;
   font-size: 12px;
   font-family: var(--cf-font-mono);
-  color: var(--foreground, var(--cf-text-primary));
+  color: var(--cf-text-secondary);
 }
 
-.diffBadge {
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
+.tableRowActive .tableName {
+  color: var(--foreground, var(--cf-text-primary));
+  font-weight: 500;
+}
+
+.diffMark {
   font-family: var(--cf-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
+}
+
+.diffAdded {
+  color: var(--cf-diff-added);
+}
+
+.diffRemoved {
+  color: var(--cf-diff-removed);
+}
+
+.diffModified {
+  color: var(--cf-diff-modified);
 }
 
 .colCount {
@@ -254,6 +265,8 @@
   font-family: var(--cf-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground, var(--cf-text-muted));
+  min-width: 16px;
+  text-align: right;
   flex-shrink: 0;
 }
 

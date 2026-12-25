@@ -1,41 +1,41 @@
 :root {
   --cf-bg-canvas: #0f1115;
   --cf-bg-surface: #141821;
-  --cf-bg-elevated: #1c2230;
-  --cf-bg-hover: #242b3d;
-  --cf-bg-active: #2a3348;
+  --cf-bg-elevated: #1b202d;
+  --cf-bg-hover: #212736;
+  --cf-bg-active: #262e40;
   --cf-bg-glass: rgba(20, 24, 33, 0.94);
 
-  --cf-border: #2a3242;
-  --cf-border-subtle: #202736;
-  --cf-border-strong: #3b4559;
+  --cf-border: #272f3f;
+  --cf-border-subtle: #1e2432;
+  --cf-border-strong: #374154;
 
-  --cf-text-primary: #f1f5f9;
-  --cf-text-secondary: #cbd5e1;
-  --cf-text-muted: #8b97ad;
+  --cf-text-primary: #e8edf5;
+  --cf-text-secondary: #b8c3d4;
+  --cf-text-muted: #78849a;
 
-  --cf-accent-pk: #f59e0b;
-  --cf-accent-fk: #38bdf8;
-  --cf-accent-focus: #a855f7;
-  --cf-accent-focus-bg: rgba(168, 85, 247, 0.16);
+  --cf-accent-pk: #d9a441;
+  --cf-accent-fk: #5ea9d6;
+  --cf-accent-focus: #9b7fd4;
+  --cf-accent-focus-bg: rgba(155, 127, 212, 0.12);
 
-  --cf-diff-added: #4ade80;
-  --cf-diff-added-bg: rgba(34, 197, 94, 0.13);
-  --cf-diff-removed: #f87171;
-  --cf-diff-removed-bg: rgba(239, 68, 68, 0.13);
-  --cf-diff-modified: #fbbf24;
-  --cf-diff-modified-bg: rgba(245, 158, 11, 0.13);
+  --cf-diff-added: #4caf7d;
+  --cf-diff-added-bg: rgba(76, 175, 125, 0.08);
+  --cf-diff-removed: #d96b6b;
+  --cf-diff-removed-bg: rgba(217, 107, 107, 0.08);
+  --cf-diff-modified: #d49e3d;
+  --cf-diff-modified-bg: rgba(212, 158, 61, 0.08);
 
-  --cf-tint-sky: #38bdf8;
-  --cf-tint-teal: #14b8a6;
-  --cf-tint-green: #22c55e;
-  --cf-tint-gold: #eab308;
-  --cf-tint-orange: #f97316;
-  --cf-tint-vermilion: #ef4444;
-  --cf-tint-rose: #f43f5e;
-  --cf-tint-violet: #a855f7;
-  --cf-tint-indigo: #6366f1;
-  --cf-tint-steel: #64748b;
+  --cf-tint-sky: #5ea9d6;
+  --cf-tint-teal: #45a89d;
+  --cf-tint-green: #4caf7d;
+  --cf-tint-gold: #c9a648;
+  --cf-tint-orange: #cf824c;
+  --cf-tint-vermilion: #d96b6b;
+  --cf-tint-rose: #cc6880;
+  --cf-tint-violet: #9478cf;
+  --cf-tint-indigo: #6f7dd1;
+  --cf-tint-steel: #6c7a91;
 
   --cf-font-sans: var(
     --ds-font-sans,
@@ -52,11 +52,11 @@
 
   --cf-radius-xs: var(--ds-radius-badge, 4px);
   --cf-radius-sm: var(--ds-radius-control, 6px);
-  --cf-radius-md: var(--ds-radius-card, 9px);
-  --cf-radius-lg: var(--ds-radius-dialog, 12px);
+  --cf-radius-md: var(--ds-radius-card, 8px);
+  --cf-radius-lg: var(--ds-radius-dialog, 10px);
 
   --cf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
-  --cf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.58);
+  --cf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.56);
 
   --cf-z-toolbar: 20;
   --cf-z-pane: 25;
@@ -70,23 +70,23 @@
 /* Harmonize J-DS semantic tokens with Crowfoot's dark ERD canvas palette */
 .cf-root {
   --background: #0f1115;
-  --foreground: #f1f5f9;
+  --foreground: #e8edf5;
   --card: #141821;
-  --secondary: #1c2230;
-  --muted-foreground: #8b97ad;
-  --border: #2a3242;
-  --border-strong: #3b4559;
-  --ds-field-border: #353f52;
-  --info: #38bdf8;
-  --info-fill: #0284c7;
-  --success: #4ade80;
-  --success-fill: #15803d;
-  --warning: #fbbf24;
-  --warning-fill: #b45309;
-  --danger: #f87171;
-  --danger-fill: #b91c1c;
-  --destructive: #f87171;
-  --destructive-fill: #b91c1c;
+  --secondary: #1b202d;
+  --muted-foreground: #78849a;
+  --border: #272f3f;
+  --border-strong: #374154;
+  --ds-field-border: #323c4e;
+  --info: #5ea9d6;
+  --info-fill: #2c6a9e;
+  --success: #4caf7d;
+  --success-fill: #24674e;
+  --warning: #d49e3d;
+  --warning-fill: #9a6e22;
+  --danger: #d96b6b;
+  --danger-fill: #993939;
+  --destructive: #d96b6b;
+  --destructive-fill: #993939;
 
   position: relative;
   display: flex;

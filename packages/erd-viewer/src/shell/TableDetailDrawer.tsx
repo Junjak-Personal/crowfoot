@@ -11,7 +11,7 @@ import type {
   SchemaDiffDocument,
   TableDiff,
 } from '@crowfoot/schema'
-import { Badge, Button } from '@junjak-personal/design-system'
+import { Button } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CloseIcon,
@@ -99,8 +99,8 @@ const formatDiffSummary = (diff: TableDiff): string => {
   const colMod = colValues.filter((c) => c.kind === 'modified').length
   const colRem = colValues.filter((c) => c.kind === 'removed').length
 
-  if (diff.kind === 'added') return `Added table (+${colAdded} cols)`
-  if (diff.kind === 'removed') return `Removed table (-${colRem} cols)`
+  if (diff.kind === 'added') return `Added · +${colAdded} cols`
+  if (diff.kind === 'removed') return `Removed · -${colRem} cols`
 
   const parts: string[] = []
   if (colAdded > 0) parts.push(`+${colAdded} col`)
@@ -110,7 +110,7 @@ const formatDiffSummary = (diff: TableDiff): string => {
   if (diff.constraints.length > 0)
     parts.push(`${diff.constraints.length} constraint`)
   if (diff.commentChange) parts.push('comment')
-  return `Modified (${parts.join(', ') || 'metadata'})`
+  return `Modified · ${parts.join(', ') || 'metadata'}`
 }
 
 const columnDiffClass = (col: ErdColumn): string => {
@@ -118,6 +118,15 @@ const columnDiffClass = (col: ErdColumn): string => {
   if (col.diff.kind === 'added') return styles.colItemAdded ?? ''
   if (col.diff.kind === 'removed') return styles.colItemRemoved ?? ''
   return styles.colItemModified ?? ''
+}
+
+const buildColumnInlineMeta = (col: ErdColumn): readonly string[] => {
+  const items: string[] = []
+  if (col.notNull) items.push('not null')
+  if (col.defaultValue !== null)
+    items.push(`default ${String(col.defaultValue)}`)
+  if (col.generated !== undefined) items.push(`generated (${col.generated})`)
+  return items
 }
 
 export type TableDetailDrawerProps = {
@@ -221,12 +230,12 @@ export const TableDetailDrawer = ({
     }
   }
 
-  const diffBannerClass =
+  const diffStatusClass =
     tableDiff?.kind === 'added'
-      ? styles.diffBannerAdded
+      ? styles.diffTextAdded
       : tableDiff?.kind === 'removed'
-        ? styles.diffBannerRemoved
-        : styles.diffBannerModified
+        ? styles.diffTextRemoved
+        : styles.diffTextModified
 
   return (
     <aside
@@ -237,12 +246,6 @@ export const TableDetailDrawer = ({
       <div className={styles.header}>
         <div className={styles.headerRow}>
           <div className={styles.titleGroup}>
-            {table.color ? (
-              <span
-                className={styles.tintDot}
-                style={{ background: `var(--cf-tint-${table.color})` }}
-              />
-            ) : null}
             <h2 className={styles.tableName} data-testid="cf-drawer-table-name">
               {table.name}
             </h2>
@@ -265,10 +268,12 @@ export const TableDetailDrawer = ({
 
         {tableDiff ? (
           <div
-            className={`${styles.diffBanner} ${diffBannerClass ?? ''}`}
+            className={styles.diffSummaryLine}
             data-testid="cf-drawer-diff-summary"
           >
-            {formatDiffSummary(tableDiff)}
+            <span className={diffStatusClass}>
+              {formatDiffSummary(tableDiff)}
+            </span>
           </div>
         ) : null}
 
@@ -372,96 +377,73 @@ export const TableDetailDrawer = ({
                 </span>
               </div>
               <div className={styles.list} data-testid="cf-drawer-columns">
-                {table.columns.map((col) => (
-                  <div
-                    key={`${col.name}:${col.diff?.kind ?? 'same'}`}
-                    className={`${styles.colItem} ${columnDiffClass(col)}`}
-                  >
-                    <div className={styles.colTop}>
-                      <div className={styles.colNameGroup}>
-                        {col.isPrimaryKey ? (
-                          <Badge tone="warning" className={styles.badge}>
-                            PK
-                          </Badge>
-                        ) : null}
-                        {col.isForeignKey ? (
-                          <Badge tone="info" className={styles.badge}>
-                            FK
-                          </Badge>
-                        ) : null}
-                        <span
-                          className={`${styles.colName} ${col.diff?.kind === 'removed' ? styles.colNameStrike : ''}`}
-                        >
-                          {col.name}
-                        </span>
+                {table.columns.map((col) => {
+                  const inlineMeta = buildColumnInlineMeta(col)
+                  return (
+                    <div
+                      key={`${col.name}:${col.diff?.kind ?? 'same'}`}
+                      className={`${styles.colItem} ${columnDiffClass(col)}`}
+                    >
+                      <div className={styles.colTop}>
+                        <div className={styles.colNameGroup}>
+                          {col.isPrimaryKey ? (
+                            <span className={styles.keyTagPk}>PK</span>
+                          ) : null}
+                          {col.isForeignKey ? (
+                            <span className={styles.keyTagFk}>FK</span>
+                          ) : null}
+                          <span
+                            className={`${styles.colName} ${col.diff?.kind === 'removed' ? styles.colNameStrike : ''}`}
+                          >
+                            {col.name}
+                          </span>
+                        </div>
+                        <span className={styles.colType}>{col.type}</span>
                       </div>
-                      <span className={styles.colType}>{col.type}</span>
+
+                      {inlineMeta.length > 0 || col.diff ? (
+                        <div className={styles.colMetaRow}>
+                          {inlineMeta.length > 0 ? (
+                            <span className={styles.colMetaText}>
+                              {inlineMeta.join(' · ')}
+                            </span>
+                          ) : null}
+                          {col.diff?.kind === 'added' ? (
+                            <span className={styles.diffTextAdded}>
+                              + added
+                            </span>
+                          ) : null}
+                          {col.diff?.kind === 'removed' ? (
+                            <span className={styles.diffTextRemoved}>
+                              − removed
+                            </span>
+                          ) : null}
+                          {col.diff?.kind === 'modified' ? (
+                            <span className={styles.diffTextModified}>
+                              ~ modified
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      {col.diff?.kind === 'modified'
+                        ? col.diff.changes.map((chg) => (
+                            <div
+                              key={chg.field}
+                              className={styles.diffChangeLine}
+                            >
+                              {chg.field}: {String(chg.before)} →{' '}
+                              {String(chg.after)}
+                            </div>
+                          ))
+                        : null}
+
+                      {col.comment ? (
+                        <div className={styles.colComment}>{col.comment}</div>
+                      ) : null}
                     </div>
-
-                    {col.notNull ||
-                    col.defaultValue !== null ||
-                    col.generated !== undefined ||
-                    col.diff ? (
-                      <div className={styles.colMetaRow}>
-                        {col.notNull ? (
-                          <Badge
-                            tone="neutral"
-                            className={`${styles.badge} ${styles.badgeSubtle}`}
-                          >
-                            NOT NULL
-                          </Badge>
-                        ) : null}
-                        {col.defaultValue !== null ? (
-                          <Badge
-                            tone="neutral"
-                            className={`${styles.badge} ${styles.badgeMuted}`}
-                          >
-                            DEFAULT {String(col.defaultValue)}
-                          </Badge>
-                        ) : null}
-                        {col.generated !== undefined ? (
-                          <Badge
-                            tone="neutral"
-                            className={`${styles.badge} ${styles.badgeMuted}`}
-                          >
-                            GENERATED ({col.generated})
-                          </Badge>
-                        ) : null}
-                        {col.diff?.kind === 'added' ? (
-                          <Badge tone="success" className={styles.badge}>
-                            ADDED
-                          </Badge>
-                        ) : null}
-                        {col.diff?.kind === 'removed' ? (
-                          <Badge tone="danger" className={styles.badge}>
-                            REMOVED
-                          </Badge>
-                        ) : null}
-                        {col.diff?.kind === 'modified' ? (
-                          <Badge tone="warning" className={styles.badge}>
-                            MODIFIED
-                          </Badge>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {col.diff?.kind === 'modified'
-                      ? col.diff.changes.map((chg) => (
-                          <div
-                            key={chg.field}
-                            className={styles.diffChangeLine}
-                          >
-                            {chg.field}: {String(chg.before)} →{' '}
-                            {String(chg.after)}
-                          </div>
-                        ))
-                      : null}
-
-                    {col.comment ? (
-                      <div className={styles.colComment}>{col.comment}</div>
-                    ) : null}
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </section>
 
@@ -475,21 +457,16 @@ export const TableDetailDrawer = ({
               ) : (
                 <div className={styles.list} data-testid="cf-drawer-indexes">
                   {indexes.map((idx) => (
-                    <div key={idx.name} className={styles.metaCard}>
-                      <div className={styles.metaCardTop}>
+                    <div key={idx.name} className={styles.metaRow}>
+                      <div className={styles.metaRowTop}>
                         <span className={styles.metaName}>{idx.name}</span>
-                        {idx.unique ? (
-                          <Badge tone="warning" className={styles.badge}>
-                            UNIQUE
-                          </Badge>
-                        ) : (
-                          <Badge
-                            tone="neutral"
-                            className={`${styles.badge} ${styles.badgeMuted}`}
-                          >
-                            {idx.type}
-                          </Badge>
-                        )}
+                        <span
+                          className={
+                            idx.unique ? styles.keyTagPk : styles.metaTypeTag
+                          }
+                        >
+                          {idx.unique ? 'UNIQUE' : idx.type}
+                        </span>
                       </div>
                       <div className={styles.metaDetail}>
                         ({idx.columns.join(', ')})
@@ -516,15 +493,10 @@ export const TableDetailDrawer = ({
                   data-testid="cf-drawer-constraints"
                 >
                   {constraints.map((c) => (
-                    <div key={c.name} className={styles.metaCard}>
-                      <div className={styles.metaCardTop}>
+                    <div key={c.name} className={styles.metaRow}>
+                      <div className={styles.metaRowTop}>
                         <span className={styles.metaName}>{c.name}</span>
-                        <Badge
-                          tone="neutral"
-                          className={`${styles.badge} ${styles.badgeMuted}`}
-                        >
-                          {c.type}
-                        </Badge>
+                        <span className={styles.metaTypeTag}>{c.type}</span>
                       </div>
                       <div className={styles.metaDetail}>
                         {formatConstraintDetail(c)}
@@ -555,22 +527,18 @@ export const TableDetailDrawer = ({
                         data-testid={`cf-related-table-${entry.otherTableId}`}
                       >
                         <span className={styles.relatedTop}>
-                          <Badge tone="info" className={styles.badge}>
+                          <span className={styles.keyTagFk}>
                             {entry.direction === 'outbound' ? '→' : '←'}{' '}
                             {formatCardinality(entry.cardinality)}
-                          </Badge>
+                          </span>
                           <span className={styles.relatedName}>
                             {entry.otherTableId}
                           </span>
                           {entry.diffKind === 'added' ? (
-                            <Badge tone="success" className={styles.badge}>
-                              +
-                            </Badge>
+                            <span className={styles.diffTextAdded}>+</span>
                           ) : null}
                           {entry.diffKind === 'removed' ? (
-                            <Badge tone="danger" className={styles.badge}>
-                              -
-                            </Badge>
+                            <span className={styles.diffTextRemoved}>−</span>
                           ) : null}
                         </span>
                         <span className={styles.relatedMapping}>

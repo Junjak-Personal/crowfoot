@@ -242,10 +242,9 @@ const EditModeControls = ({
   return (
     <div className={styles.group}>
       <Button
-        variant={editMode ? 'solid' : 'outline'}
-        tone={editMode ? 'primary' : 'secondary'}
+        variant="outline"
         size="xs"
-        className={editMode ? styles.toolBtnSolid : styles.toolBtn}
+        className={`${styles.toolBtn} ${editMode ? styles.toolBtnActive : ''}`}
         aria-pressed={editMode}
         onClick={() => engine?.setEditMode(!editMode)}
         data-testid="cf-toggle-edit-mode"

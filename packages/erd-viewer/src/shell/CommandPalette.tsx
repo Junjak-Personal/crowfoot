@@ -1,5 +1,5 @@
 import type { DiffKind, ErdGroup, ErdTable } from '@crowfoot/erd-engine'
-import { Badge, Input } from '@junjak-personal/design-system'
+import { Input } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../primitives/Icons.tsx'
 import styles from './CommandPalette.module.css'
@@ -15,10 +15,16 @@ export type CommandPaletteProps = {
   readonly onClose: () => void
 }
 
-const DIFF_COLOR: Readonly<Record<DiffKind, string>> = {
-  added: 'var(--cf-diff-added)',
-  removed: 'var(--cf-diff-removed)',
-  modified: 'var(--cf-diff-modified)',
+const DIFF_SYMBOL: Readonly<Record<DiffKind, string>> = {
+  added: '+',
+  removed: '−',
+  modified: '~',
+}
+
+const DIFF_CLASS: Readonly<Record<DiffKind, string>> = {
+  added: styles.diffAdded ?? '',
+  removed: styles.diffRemoved ?? '',
+  modified: styles.diffModified ?? '',
 }
 
 export const CommandPalette = ({
@@ -142,12 +148,11 @@ export const CommandPalette = ({
                   onClick={() => handleChoose(item)}
                 >
                   <span className={styles.itemMain}>
-                    <Badge
-                      tone={item.kind === 'column' ? 'info' : 'neutral'}
-                      className={styles.kindTag}
+                    <span
+                      className={`${styles.kindTag} ${item.kind === 'column' ? styles.kindTagColumn : ''}`}
                     >
                       {item.kind === 'table' ? 'TBL' : 'COL'}
-                    </Badge>
+                    </span>
                     <span className={styles.itemTitle}>
                       {item.tableName}
                       {item.kind === 'column' ? (
@@ -166,15 +171,16 @@ export const CommandPalette = ({
                       </span>
                     )}
                     {item.groupName ? (
-                      <Badge tone="neutral" className={styles.groupPill}>
+                      <span className={styles.groupLabel}>
                         {item.groupName}
-                      </Badge>
+                      </span>
                     ) : null}
                     {item.diffKind ? (
                       <span
-                        className={styles.diffDot}
-                        style={{ background: DIFF_COLOR[item.diffKind] }}
-                      />
+                        className={`${styles.diffMark} ${DIFF_CLASS[item.diffKind]}`}
+                      >
+                        {DIFF_SYMBOL[item.diffKind]}
+                      </span>
                     ) : null}
                   </span>
                 </button>

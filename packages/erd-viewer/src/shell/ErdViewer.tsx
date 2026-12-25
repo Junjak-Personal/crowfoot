@@ -73,15 +73,15 @@ export type ErdViewerProps = {
 const EMPTY_IDS: readonly string[] = []
 
 const CROWFOOT_BRAND: DesignBrand = {
-  primary: '#0277bd',
-  onPrimary: '#ffffff',
+  primary: '#2d6a99',
+  onPrimary: '#f1f5f9',
   secondary: {
-    background: '#1c2230',
+    background: '#1b202d',
     foreground: '#e2e8f0',
   },
   accent: {
-    light: '#0277bd',
-    dark: '#38bdf8',
+    light: '#2d6a99',
+    dark: '#5ea9d6',
   },
 }
 
