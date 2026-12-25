@@ -12,6 +12,17 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.6.0
+
+### Changed
+
+- **Adopted `@junjak-personal/design-system@0.8.0` (J-DS) across the `@crowfoot/erd-viewer` UI shell.**
+  Wrapped `ErdViewer` in `<DesignTheme appearance="dark" radius={6}>` harmonized with Crowfoot's dark ERD canvas palette, replacing raw browser controls in `TableEditor` (`Edit Schema`) with J-DS `Checkbox`, `Input`, `TextareaField`, `SelectField`, and `Button` at uniform `30px` height, and unifying `TableDetailDrawer`, `Toolbar`, `ZoomControls`, `LeftPane`, `CommandPalette`, `SelectionHud`, `ContextMenu`, `RootToast`, `RootTooltip`, and `MemoEditorOverlay` while preserving `@tanstack/react-virtual` virtualization, single-root tooltips, Korean IME composition safety, and zero unused heavy libraries in the static site bundle.
+- **Refined developer-tool visual hierarchy across the UI shell and Canvas2D renderer.**
+  Removed decorative color dots and background canvas dot grid, replaced thick `border-left` accent stripes and stacked pill/card clutter with 1px hairlines, low-saturation diff tints, and compact inline monospace metadata, and toned down active toolbar/group accents while keeping 300-table pan/zoom and drag performance sub-millisecond.
+- **Upgraded workspace package manager to `pnpm@12.26.0` and wired GitHub Packages read access in CI.**
+  Added `@junjak-personal:registry=https://npm.pkg.github.com` to `.npmrc`, explicit `allowBuilds` to `pnpm-workspace.yaml`, and ephemeral `NPM_CONFIG_USERCONFIG` authentication scoped strictly to `pnpm install` in `.github/actions/pnpm-setup`, `.github/workflows/ci.yml`, and `.github/workflows/release-crowfoot.yml` so npm OIDC trusted publishing in `release-crowfoot.yml` remains completely isolated.
+
 ## 2.5.0
 
 ### Changed
