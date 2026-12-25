@@ -244,6 +244,7 @@ export class ErdEngine {
   private lastVisibleRelations = 0
 
   private readonly resizeObserver: ResizeObserver
+  private readonly detachFontListeners: (() => void) | null = null
 
   constructor(container: HTMLElement, options: ErdEngineOptions = {}) {
     this.container = container
@@ -292,6 +293,32 @@ export class ErdEngine {
     }
 
     this.bindEvents()
+    this.detachFontListeners = this.bindFontLoadRefresh()
+  }
+
+  private bindFontLoadRefresh(): (() => void) | null {
+    if (typeof document === 'undefined' || !('fonts' in document)) return null
+    const fontSet = document.fonts
+    if (!fontSet) return null
+
+    const handleFontsLoaded = () => {
+      if (this.destroyed) return
+      this.measureText.clear?.()
+      this.renderer.invalidateTableCache()
+      this.renderer.invalidateEdgeCache()
+      this.rebuildIndexes()
+      this.markAllDirty()
+    }
+
+    void fontSet.ready.then(handleFontsLoaded)
+
+    if (typeof fontSet.addEventListener === 'function') {
+      fontSet.addEventListener('loadingdone', handleFontsLoaded)
+      return () => {
+        fontSet.removeEventListener('loadingdone', handleFontsLoaded)
+      }
+    }
+    return null
   }
 
   /** React `useSyncExternalStore`-compatible subscription API. */
@@ -1307,6 +1334,11 @@ export class ErdEngine {
     this.zoomBy(1 / ZOOM_STEP_FACTOR)
   }
 
+  resetZoom(): void {
+    const center: Point2D = { x: this.width * 0.5, y: this.height * 0.5 }
+    this.setCamera(zoomCameraAt(this.camera, 1, center))
+  }
+
   zoomBy(factor: number): void {
     const center: Point2D = { x: this.width * 0.5, y: this.height * 0.5 }
     this.setCamera(zoomCameraAt(this.camera, this.camera.zoom * factor, center))
@@ -1452,6 +1484,7 @@ export class ErdEngine {
     this.listeners.clear()
     this.cameraListeners.clear()
     this.detachConsoleHelpers?.()
+    this.detachFontListeners?.()
     if (this.rafId !== null) cancelAnimationFrame(this.rafId)
     if (this.zoomSettleTimer !== null) clearTimeout(this.zoomSettleTimer)
     this.resizeObserver.disconnect()

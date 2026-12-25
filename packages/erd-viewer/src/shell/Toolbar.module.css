@@ -72,6 +72,25 @@
   border-color: var(--border-strong, var(--cf-border-strong));
 }
 
+.localeBtn {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 7px;
+  border-color: var(--border, var(--cf-border));
+  background: var(--secondary, var(--cf-bg-elevated));
+  color: var(--cf-text-secondary);
+  font-family: var(--cf-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.localeBtn:hover:not(:disabled) {
+  background: var(--cf-bg-hover);
+  color: var(--foreground, var(--cf-text-primary));
+  border-color: var(--border-strong, var(--cf-border-strong));
+}
+
 .kbd {
   font-size: 10px;
   font-family: var(--cf-font-mono);
@@ -122,7 +141,7 @@
   align-items: center;
   gap: 5px;
   padding: 0 5px;
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -146,8 +165,13 @@
   gap: 5px;
   height: 28px;
   padding: 0 6px 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--cf-accent-focus);
+  border-radius: var(--cf-radius-sm);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--cf-accent-focus) 50%,
+      var(--border, var(--cf-border))
+    );
   background: var(--cf-accent-focus-bg);
   color: var(--foreground, var(--cf-text-primary));
   font-size: 11px;
@@ -165,12 +189,13 @@
 .hopBtn {
   height: 18px;
   padding: 0 5px;
-  border-color: rgba(168, 85, 247, 0.35);
+  border-color: rgba(155, 127, 212, 0.35);
   border-radius: var(--cf-radius-xs);
   background: transparent;
   color: var(--cf-text-secondary);
   font-size: 10px;
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .hopBtnActive {
@@ -183,7 +208,7 @@
   width: 18px;
   height: 18px;
   border-color: transparent;
-  border-radius: 999px;
+  border-radius: var(--cf-radius-xs);
   color: var(--cf-text-secondary);
   --button-glyph: 11px;
 }
@@ -198,7 +223,7 @@
   right: 0;
   min-width: 176px;
   padding: 4px;
-  border-radius: var(--cf-radius-md);
+  border-radius: var(--cf-radius-sm);
   background: var(--card, var(--cf-bg-elevated));
   border: 1px solid var(--border-strong, var(--cf-border-strong));
   box-shadow: var(--cf-shadow-md);
@@ -230,41 +255,61 @@
   height: 12px;
 }
 
-.zoomPill {
+.zoomBar {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  right: 14px;
+  bottom: 14px;
   z-index: var(--cf-z-toolbar);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--cf-radius-md);
-  background: var(--cf-bg-glass);
+  border-radius: var(--cf-radius-sm);
+  background: var(--card, var(--cf-bg-surface));
   border: 1px solid var(--border, var(--cf-border));
   box-shadow: var(--cf-shadow-md);
-  backdrop-filter: blur(8px);
+  user-select: none;
 }
 
 .zoomBtn {
   width: 26px;
   height: 26px;
   border-color: transparent;
+  border-radius: var(--cf-radius-xs);
   color: var(--cf-text-secondary);
-  --button-glyph: 14px;
+  --button-glyph: 13px;
 }
 
 .zoomBtn:hover {
+  border-color: transparent;
   background: var(--cf-bg-hover);
   color: var(--foreground, var(--cf-text-primary));
 }
 
-.zoomPct {
-  min-width: 44px;
-  text-align: center;
-  font-family: var(--cf-font-mono);
+.zoomPctBtn {
+  min-width: 46px;
+  height: 26px;
+  padding: 0 6px;
+  border-color: transparent;
+  border-radius: var(--cf-radius-xs);
+  background: transparent;
+  font-family: var(--cf-font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
   color: var(--foreground, var(--cf-text-primary));
+}
+
+.zoomPctBtn:hover {
+  border-color: transparent;
+  background: var(--cf-bg-hover);
+}
+
+.zoomDivider {
+  width: 1px;
+  height: 16px;
+  align-self: center;
+  background: var(--border, var(--cf-border));
+  margin: 0 2px;
+  flex-shrink: 0;
 }

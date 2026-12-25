@@ -41,7 +41,7 @@
 
 .count {
   font-size: 11px;
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground, var(--cf-text-muted));
 }
@@ -173,7 +173,7 @@
 }
 
 .groupDelta {
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 10px;
   font-weight: 600;
@@ -181,7 +181,7 @@
 }
 
 .groupCount {
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 10px;
   color: var(--muted-foreground, var(--cf-text-muted));
@@ -262,7 +262,7 @@
 
 .colCount {
   font-size: 10px;
-  font-family: var(--cf-font-mono);
+  font-family: var(--cf-font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground, var(--cf-text-muted));
   min-width: 16px;

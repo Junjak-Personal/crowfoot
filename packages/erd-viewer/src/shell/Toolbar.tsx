@@ -7,6 +7,7 @@ import type {
 } from '@crowfoot/erd-engine'
 import { Button, Separator, Spinner } from '@junjak-personal/design-system'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import {
   ChevronDownIcon,
   CloseIcon,
@@ -43,9 +44,10 @@ const ShowModeControls = ({
 }: {
   readonly engine: ErdEngine | null
 }) => {
+  const { t } = useI18n()
   const showMode = useEngineSlice(engine, (s) => s.showMode, 'ALL_FIELDS')
   const showGroups = useEngineSlice(engine, (s) => s.showGroups, true)
-  const groupTooltip = useTooltipTrigger('Toggle table group overlays')
+  const groupTooltip = useTooltipTrigger(t.toolbar.toggleGroupsTip)
 
   const handleShowMode = (mode: ShowMode) => {
     engine?.setShowMode(mode)
@@ -57,7 +59,10 @@ const ShowModeControls = ({
 
   return (
     <div className={styles.group}>
-      <fieldset className={styles.segmented} aria-label="Show mode">
+      <fieldset
+        className={styles.segmented}
+        aria-label={t.toolbar.showModeLabel}
+      >
         <Button
           variant="outline"
           size="xs"
@@ -66,7 +71,7 @@ const ShowModeControls = ({
           onClick={() => handleShowMode('ALL_FIELDS')}
           data-testid="cf-show-all"
         >
-          All
+          {t.toolbar.showAll}
         </Button>
         <Button
           variant="outline"
@@ -76,7 +81,7 @@ const ShowModeControls = ({
           onClick={() => handleShowMode('KEY_ONLY')}
           data-testid="cf-show-key"
         >
-          Key
+          {t.toolbar.showKey}
         </Button>
         <Button
           variant="outline"
@@ -86,7 +91,7 @@ const ShowModeControls = ({
           onClick={() => handleShowMode('TABLE_NAME')}
           data-testid="cf-show-table"
         >
-          Table
+          {t.toolbar.showTable}
         </Button>
       </fieldset>
 
@@ -100,7 +105,7 @@ const ShowModeControls = ({
         {...groupTooltip}
       >
         <LayersIcon size={13} />
-        Groups
+        {t.toolbar.groups}
       </Button>
     </div>
   )
@@ -111,6 +116,7 @@ const DiffModeControls = ({
 }: {
   readonly engine: ErdEngine | null
 }) => {
+  const { t } = useI18n()
   const hasDiff = useEngineSlice(engine, (s) => s.hasDiff, false)
   const diffMode = useEngineSlice(engine, (s) => s.diffMode, 'off')
   const summary = useEngineSlice(
@@ -129,7 +135,7 @@ const DiffModeControls = ({
     <div className={styles.group} data-testid="cf-diff-controls">
       <fieldset
         className={styles.segmented}
-        aria-label="Schema diff display mode"
+        aria-label={t.toolbar.diffModeLabel}
       >
         <Button
           variant="outline"
@@ -139,7 +145,7 @@ const DiffModeControls = ({
           onClick={() => handleMode('off')}
           data-testid="cf-diff-off"
         >
-          Off
+          {t.toolbar.diffOff}
         </Button>
         <Button
           variant="outline"
@@ -149,7 +155,7 @@ const DiffModeControls = ({
           onClick={() => handleMode('overlay')}
           data-testid="cf-diff-overlay"
         >
-          Overlay
+          {t.toolbar.diffOverlay}
         </Button>
         <Button
           variant="outline"
@@ -159,7 +165,7 @@ const DiffModeControls = ({
           onClick={() => handleMode('only')}
           data-testid="cf-diff-only"
         >
-          Changed Only
+          {t.toolbar.diffChangedOnly}
         </Button>
       </fieldset>
 
@@ -173,6 +179,7 @@ const DiffModeControls = ({
 }
 
 const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
+  const { t } = useI18n()
   const focusState = useEngineSlice(engine, (s) => s.focusState, null)
 
   if (!focusState) return null
@@ -188,7 +195,9 @@ const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
   return (
     <div className={styles.focusChip} data-testid="cf-focus-chip">
       <FocusIcon size={12} />
-      <span className={styles.focusLabel}>Focus: {focusState.tableId}</span>
+      <span className={styles.focusLabel}>
+        {t.toolbar.focusPrefix}: {focusState.tableId}
+      </span>
       <Button
         variant="outline"
         size="xs"
@@ -197,7 +206,7 @@ const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
         onClick={() => handleDepth(1)}
         data-testid="cf-focus-depth-1"
       >
-        1-hop
+        {t.toolbar.hop1}
       </Button>
       <Button
         variant="outline"
@@ -207,14 +216,14 @@ const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
         onClick={() => handleDepth(2)}
         data-testid="cf-focus-depth-2"
       >
-        2-hop
+        {t.toolbar.hop2}
       </Button>
       <Button
         variant="ghost"
         size="icon-xs"
         className={styles.focusClearBtn}
         onClick={handleClear}
-        aria-label="Clear focus mode"
+        aria-label={t.toolbar.clearFocus}
         data-testid="cf-focus-clear"
       >
         <CloseIcon size={11} />
@@ -228,16 +237,17 @@ const EditModeControls = ({
 }: {
   readonly engine: ErdEngine | null
 }) => {
+  const { t } = useI18n()
   const editMode = useEngineSlice(engine, (s) => s.editMode, false)
   const canUndo = useEngineSlice(engine, (s) => s.canUndo, false)
   const canRedo = useEngineSlice(engine, (s) => s.canRedo, false)
 
   const editTip = useTooltipTrigger(
-    editMode ? 'Exit edit mode' : 'Enter edit mode',
+    editMode ? t.toolbar.exitEditMode : t.toolbar.enterEditMode,
   )
-  const undoTip = useTooltipTrigger('Undo (Cmd+Z)')
-  const redoTip = useTooltipTrigger('Redo (Cmd+Shift+Z)')
-  const memoTip = useTooltipTrigger('Add sticky memo')
+  const undoTip = useTooltipTrigger(t.toolbar.undoTip)
+  const redoTip = useTooltipTrigger(t.toolbar.redoTip)
+  const memoTip = useTooltipTrigger(t.toolbar.addMemoTip)
 
   return (
     <div className={styles.group}>
@@ -251,7 +261,7 @@ const EditModeControls = ({
         {...editTip}
       >
         <EditIcon size={13} />
-        {editMode ? 'Editing' : 'Edit'}
+        {editMode ? t.toolbar.editing : t.toolbar.edit}
       </Button>
 
       {editMode ? (
@@ -269,7 +279,7 @@ const EditModeControls = ({
             {...memoTip}
           >
             <MemoIcon size={13} />
-            Memo
+            {t.toolbar.memo}
           </Button>
 
           <Button
@@ -326,13 +336,16 @@ export const Toolbar = ({
   onExportPng,
   onCopyShareLink,
 }: ToolbarProps) => {
+  const { locale, toggleLocale, t } = useI18n()
   const [exportOpen, setExportOpen] = useState(false)
   const exportWrapRef = useRef<HTMLDivElement | null>(null)
 
   const sidebarTip = useTooltipTrigger(
-    leftPaneOpen ? 'Collapse table list' : 'Open table list',
+    leftPaneOpen ? t.toolbar.collapseTableList : t.toolbar.openTableList,
   )
-  const tidyTip = useTooltipTrigger('Re-layout tables in ELK Web Worker')
+  const tidyTip = useTooltipTrigger(t.toolbar.tidyUpTip)
+  const shareTip = useTooltipTrigger(t.toolbar.shareTip)
+  const localeTip = useTooltipTrigger(t.toolbar.switchLocaleTip)
 
   useEffect(() => {
     if (!exportOpen) return
@@ -373,7 +386,7 @@ export const Toolbar = ({
           {...sidebarTip}
         >
           <SidebarIcon size={13} />
-          Tables
+          {t.toolbar.tables}
         </Button>
 
         <Button
@@ -384,7 +397,7 @@ export const Toolbar = ({
           data-testid="cf-open-palette"
         >
           <SearchIcon size={13} />
-          Search
+          {t.toolbar.search}
           <span className={styles.kbd}>⌘K</span>
         </Button>
 
@@ -441,7 +454,7 @@ export const Toolbar = ({
           ) : (
             <SparklesIcon size={13} />
           )}
-          {isTidying ? 'Laying out…' : 'Tidy Up'}
+          {isTidying ? t.toolbar.layingOut : t.toolbar.tidyUp}
         </Button>
 
         <Button
@@ -450,9 +463,10 @@ export const Toolbar = ({
           className={styles.toolBtn}
           onClick={onCopyShareLink}
           data-testid="cf-copy-share-link"
+          {...shareTip}
         >
           <ShareIcon size={13} />
-          Share
+          {t.toolbar.share}
         </Button>
 
         <div ref={exportWrapRef} className={styles.dropdownWrap}>
@@ -471,7 +485,7 @@ export const Toolbar = ({
             ) : (
               <DownloadIcon size={13} />
             )}
-            Export PNG
+            {t.toolbar.exportPng}
             <ChevronDownIcon size={11} />
           </Button>
 
@@ -489,7 +503,7 @@ export const Toolbar = ({
                 onClick={() => handleChooseExport('whole')}
                 data-testid="cf-export-whole"
               >
-                Whole Diagram (PNG)
+                {t.toolbar.exportWhole}
               </Button>
               <Button
                 variant="outline"
@@ -499,11 +513,28 @@ export const Toolbar = ({
                 onClick={() => handleChooseExport('viewport')}
                 data-testid="cf-export-viewport"
               >
-                Current Viewport (PNG)
+                {t.toolbar.exportViewport}
               </Button>
             </div>
           ) : null}
         </div>
+
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
+
+        <Button
+          variant="outline"
+          size="xs"
+          className={styles.localeBtn}
+          onClick={toggleLocale}
+          data-testid="cf-locale-toggle"
+          {...localeTip}
+        >
+          {locale === 'ko' ? 'KO' : 'EN'}
+        </Button>
       </div>
     </header>
   )
@@ -518,13 +549,15 @@ export const ZoomControls = ({
 }: {
   readonly engine: ErdEngine | null
 }) => {
+  const { t } = useI18n()
   const zoomPct = useEngineSlice(engine, (s) => Math.round(s.zoom * 100), 100)
-  const zoomOutTip = useTooltipTrigger('Zoom out')
-  const zoomInTip = useTooltipTrigger('Zoom in')
-  const fitTip = useTooltipTrigger('Fit to view')
+  const zoomOutTip = useTooltipTrigger(t.zoom.zoomOut, { side: 'top' })
+  const resetZoomTip = useTooltipTrigger(t.zoom.resetZoom, { side: 'top' })
+  const zoomInTip = useTooltipTrigger(t.zoom.zoomIn, { side: 'top' })
+  const fitTip = useTooltipTrigger(t.zoom.fitView, { side: 'top' })
 
   return (
-    <div className={styles.zoomPill} data-testid="cf-zoom-controls">
+    <div className={styles.zoomBar} data-testid="cf-zoom-controls">
       <Button
         variant="ghost"
         size="icon-xs"
@@ -533,11 +566,18 @@ export const ZoomControls = ({
         data-testid="cf-zoom-out"
         {...zoomOutTip}
       >
-        <ZoomOutIcon size={14} />
+        <ZoomOutIcon size={13} />
       </Button>
-      <span className={styles.zoomPct} data-testid="cf-zoom-pct">
+      <Button
+        variant="outline"
+        size="xs"
+        className={styles.zoomPctBtn}
+        onClick={() => engine?.resetZoom()}
+        data-testid="cf-zoom-pct"
+        {...resetZoomTip}
+      >
         {zoomPct}%
-      </span>
+      </Button>
       <Button
         variant="ghost"
         size="icon-xs"
@@ -546,8 +586,13 @@ export const ZoomControls = ({
         data-testid="cf-zoom-in"
         {...zoomInTip}
       >
-        <ZoomInIcon size={14} />
+        <ZoomInIcon size={13} />
       </Button>
+      <Separator
+        orientation="vertical"
+        decorative
+        className={styles.zoomDivider}
+      />
       <Button
         variant="ghost"
         size="icon-xs"
@@ -556,7 +601,7 @@ export const ZoomControls = ({
         data-testid="cf-fit-view"
         {...fitTip}
       >
-        <FitViewIcon size={14} />
+        <FitViewIcon size={13} />
       </Button>
     </div>
   )

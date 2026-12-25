@@ -13,6 +13,7 @@ import {
   TextareaField,
 } from '@junjak-personal/design-system'
 import { useEffect, useState } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import { PlusIcon, TrashIcon } from '../primitives/Icons.tsx'
 import styles from './TableEditor.module.css'
 
@@ -32,6 +33,7 @@ const EditableColumnRow = ({
   readonly tableId: string
   readonly column: ErdColumn
 }) => {
+  const { t } = useI18n()
   const [name, setName] = useState(column.name)
   const [type, setType] = useState(column.type)
   const [notNull, setNotNull] = useState(column.notNull)
@@ -79,7 +81,7 @@ const EditableColumnRow = ({
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => commit()}
-          aria-label={`Column name ${column.name}`}
+          aria-label={`${t.editor.columnNameAriaPrefix} ${column.name}`}
         />
         <Input
           type="text"
@@ -87,18 +89,18 @@ const EditableColumnRow = ({
           value={type}
           onChange={(e) => setType(e.target.value)}
           onBlur={() => commit()}
-          aria-label={`Column type ${column.name}`}
+          aria-label={`${t.editor.columnTypeAriaPrefix} ${column.name}`}
         />
       </div>
 
       <Input
         type="text"
         className={`${styles.input} ${styles.monoInput}`}
-        placeholder="Default value (optional)"
+        placeholder={t.editor.defaultValueOptionalPlaceholder}
         value={defaultVal}
         onChange={(e) => setDefaultVal(e.target.value)}
         onBlur={() => commit()}
-        aria-label={`Column default ${column.name}`}
+        aria-label={`${t.editor.columnDefaultAriaPrefix} ${column.name}`}
       />
 
       <div className={styles.flagsRow}>
@@ -132,7 +134,7 @@ const EditableColumnRow = ({
           size="icon-xs"
           className={styles.iconDeleteBtn}
           onClick={() => engine.deleteTableColumn(tableId, column.name)}
-          aria-label={`Delete column ${column.name}`}
+          aria-label={`${t.editor.deleteColumnAriaPrefix} ${column.name}`}
           data-testid={`cf-delete-col-${column.name}`}
         >
           <TrashIcon size={12} />
@@ -148,6 +150,7 @@ export const TableEditor = ({
   allTables,
   relations,
 }: TableEditorProps) => {
+  const { t } = useI18n()
   const [comment, setComment] = useState(table.comment ?? '')
 
   // Add column form
@@ -220,52 +223,52 @@ export const TableEditor = ({
     <div className={styles.editor} data-testid="cf-table-editor">
       <section className={`${styles.section} ${styles.compactField}`}>
         <TextareaField
-          label="Table Comment"
+          label={t.editor.tableComment}
           rows={2}
           className={styles.textarea}
-          placeholder="Describe this table..."
+          placeholder={t.editor.tableCommentPlaceholder}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           onBlur={handleSaveComment}
-          aria-label="Table comment"
+          aria-label={t.editor.tableCommentAria}
           data-testid="cf-edit-table-comment"
         />
       </section>
 
       <section className={styles.section}>
-        <span className={styles.sectionTitle}>Add Column</span>
+        <span className={styles.sectionTitle}>{t.editor.addColumn}</span>
         <div className={styles.addForm}>
           <div className={styles.grid2}>
             <Input
               type="text"
               className={`${styles.input} ${styles.monoInput}`}
-              placeholder="column_name"
+              placeholder={t.editor.columnNamePlaceholder}
               value={newColName}
               onChange={(e) => setNewColName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return
                 if (e.key === 'Enter') handleAddColumn()
               }}
-              aria-label="New column name"
+              aria-label={t.editor.newColumnNameAria}
               data-testid="cf-add-col-name"
             />
             <Input
               type="text"
               className={`${styles.input} ${styles.monoInput}`}
-              placeholder="type"
+              placeholder={t.editor.columnTypePlaceholder}
               value={newColType}
               onChange={(e) => setNewColType(e.target.value)}
-              aria-label="New column type"
+              aria-label={t.editor.newColumnTypeAria}
               data-testid="cf-add-col-type"
             />
           </div>
           <Input
             type="text"
             className={`${styles.input} ${styles.monoInput}`}
-            placeholder="Default (optional)"
+            placeholder={t.editor.defaultOptionalPlaceholder}
             value={newColDefault}
             onChange={(e) => setNewColDefault(e.target.value)}
-            aria-label="New column default"
+            aria-label={t.editor.newColumnDefaultAria}
             data-testid="cf-add-col-default"
           />
           <div className={styles.flagsRow}>
@@ -296,7 +299,7 @@ export const TableEditor = ({
               data-testid="cf-add-col-submit"
             >
               <PlusIcon size={12} />
-              Add Column
+              {t.editor.addColumn}
             </Button>
           </div>
         </div>
@@ -304,7 +307,7 @@ export const TableEditor = ({
 
       <section className={styles.section}>
         <span className={styles.sectionTitle}>
-          Columns ({table.columns.length})
+          {t.editor.columnsSection} ({table.columns.length})
         </span>
         <div className={styles.rowList}>
           {table.columns.map((col) => (
@@ -320,21 +323,21 @@ export const TableEditor = ({
 
       <section className={styles.section}>
         <span className={styles.sectionTitle}>
-          Foreign Key Relations ({tableRelations.length})
+          {t.editor.fkRelationsSection} ({tableRelations.length})
         </span>
         <div className={styles.addForm}>
           <div className={styles.compactSelectField}>
             <SelectField
-              label="Referenced Table"
+              label={t.editor.referencedTable}
               className={styles.select}
               value={fkSourceTable}
               onChange={(e) => setFkSourceTable(e.target.value)}
-              aria-label="Referenced table"
+              aria-label={t.editor.referencedTableAria}
               data-testid="cf-add-fk-source"
             >
-              {candidateTargets.slice(0, 100).map((t) => (
-                <option key={t.id} value={t.id}>
-                  References {t.name}
+              {candidateTargets.slice(0, 100).map((tTarget) => (
+                <option key={tTarget.id} value={tTarget.id}>
+                  {t.editor.referencesPrefix} {tTarget.name}
                 </option>
               ))}
             </SelectField>
@@ -342,11 +345,11 @@ export const TableEditor = ({
           <div className={styles.grid2}>
             <div className={styles.compactSelectField}>
               <SelectField
-                label="Local Column"
+                label={t.editor.localColumn}
                 className={`${styles.select} ${styles.monoInput}`}
                 value={fkTargetCol}
                 onChange={(e) => setFkTargetCol(e.target.value)}
-                aria-label="Local FK column"
+                aria-label={t.editor.localColumnAria}
                 data-testid="cf-add-fk-col"
               >
                 {table.columns.map((col) => (
@@ -358,13 +361,13 @@ export const TableEditor = ({
             </div>
             <div className={styles.compactSelectField}>
               <SelectField
-                label="Cardinality"
+                label={t.editor.cardinality}
                 className={styles.select}
                 value={fkCardinality}
                 onChange={(e) =>
                   setFkCardinality(e.target.value as Cardinality)
                 }
-                aria-label="Cardinality"
+                aria-label={t.editor.cardinalityAria}
               >
                 <option value="ONE_TO_MANY">1 : N</option>
                 <option value="ONE_TO_ONE">1 : 1</option>
@@ -381,7 +384,7 @@ export const TableEditor = ({
             data-testid="cf-add-fk-submit"
           >
             <PlusIcon size={12} />
-            Add FK Relation
+            {t.editor.addFkRelation}
           </Button>
         </div>
 
@@ -398,7 +401,7 @@ export const TableEditor = ({
                 size="icon-xs"
                 className={styles.iconDeleteBtn}
                 onClick={() => engine.deleteRelation(rel.id)}
-                aria-label={`Delete relation ${rel.id}`}
+                aria-label={`${t.editor.deleteRelationAriaPrefix} ${rel.id}`}
                 data-testid={`cf-delete-fk-${rel.id}`}
               >
                 <TrashIcon size={12} />

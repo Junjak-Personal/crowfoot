@@ -2,6 +2,7 @@ import type { ErdEngine, TintColorKey } from '@crowfoot/erd-engine'
 import { TINT_COLOR_KEYS } from '@crowfoot/schema'
 import { Button, Input, Separator } from '@junjak-personal/design-system'
 import { useEffect, useState } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import {
   ChevronDownIcon,
   CloseIcon,
@@ -21,6 +22,7 @@ export type SelectionHudProps = {
 const EMPTY_IDS: readonly string[] = []
 
 export const SelectionHud = ({ engine }: SelectionHudProps) => {
+  const { locale, t } = useI18n()
   const editMode = useEngineSlice(engine, (s) => s.editMode, false)
   const selectedTableIds = useEngineSlice(
     engine,
@@ -79,7 +81,8 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
   }
 
   const handleCreateGroupSubmit = () => {
-    const label = newGroupName.trim() || `Group ${doc.groups.length + 1}`
+    const label =
+      newGroupName.trim() || `${t.hud.groupPrefix} ${doc.groups.length + 1}`
     engine.createGroup(label, selectedTableIds, 'sky')
     setNewGroupName('')
     setCreatingGroup(false)
@@ -98,7 +101,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
         className={styles.hud}
         data-testid="cf-selection-hud"
         role="toolbar"
-        aria-label="Group selection actions"
+        aria-label={t.hud.groupActionsAria}
       >
         {renamingGroup ? (
           <Input
@@ -112,12 +115,13 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               if (e.key === 'Escape') setRenamingGroup(false)
             }}
             onBlur={handleRenameSubmit}
-            aria-label="Group name"
+            aria-label={t.hud.groupNameAria}
             data-testid="cf-hud-group-rename-input"
           />
         ) : (
           <span className={styles.summary} data-testid="cf-hud-summary">
-            Group: {selectedGroup.name} ({selectedGroup.tableNames.length})
+            {t.hud.groupPrefix}: {selectedGroup.name} (
+            {selectedGroup.tableNames.length})
           </span>
         )}
 
@@ -127,7 +131,10 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           className={styles.divider}
         />
 
-        <fieldset className={styles.swatches} aria-label="Group colors">
+        <fieldset
+          className={styles.swatches}
+          aria-label={t.hud.groupColorsAria}
+        >
           {TINT_COLOR_KEYS.map((color) => (
             <button
               key={color}
@@ -135,7 +142,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               className={styles.swatch}
               style={{ background: `var(--cf-tint-${color})` }}
               onClick={() => handleApplyColor(color)}
-              aria-label={`Set color ${color}`}
+              aria-label={`${t.hud.setColorPrefix} ${color}`}
               data-testid={`cf-hud-color-${color}`}
             />
           ))}
@@ -158,7 +165,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           data-testid="cf-hud-rename-group"
         >
           <EditIcon size={12} />
-          Rename
+          {t.hud.rename}
         </Button>
 
         <Button
@@ -168,7 +175,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           onClick={() => engine.selectGroupMembers(selectedGroup.id)}
           data-testid="cf-hud-select-members"
         >
-          Select members
+          {t.hud.selectMembers}
         </Button>
 
         <Button
@@ -180,7 +187,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           data-testid="cf-hud-ungroup"
         >
           <TrashIcon size={12} />
-          Ungroup
+          {t.hud.ungroup}
         </Button>
 
         <Button
@@ -188,7 +195,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           size="icon-xs"
           className={styles.closeBtn}
           onClick={() => engine.clearSelection()}
-          aria-label="Clear selection"
+          aria-label={t.hud.clearSelection}
           data-testid="cf-hud-clear"
         >
           <CloseIcon size={13} />
@@ -206,12 +213,16 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
   const parts: string[] = []
   if (selectedTableIds.length > 0) {
     parts.push(
-      `${selectedTableIds.length} ${selectedTableIds.length === 1 ? 'table' : 'tables'}`,
+      locale === 'ko'
+        ? `${t.hud.tableSingular} ${selectedTableIds.length}`
+        : `${selectedTableIds.length} ${selectedTableIds.length === 1 ? t.hud.tableSingular : t.hud.tablePlural}`,
     )
   }
   if (selectedMemoIds.length > 0) {
     parts.push(
-      `${selectedMemoIds.length} ${selectedMemoIds.length === 1 ? 'memo' : 'memos'}`,
+      locale === 'ko'
+        ? `${t.hud.memoSingular} ${selectedMemoIds.length}`
+        : `${selectedMemoIds.length} ${selectedMemoIds.length === 1 ? t.hud.memoSingular : t.hud.memoPlural}`,
     )
   }
 
@@ -220,15 +231,15 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
       className={styles.hud}
       data-testid="cf-selection-hud"
       role="toolbar"
-      aria-label="Selection actions"
+      aria-label={t.hud.selectionActionsAria}
     >
       <span className={styles.summary} data-testid="cf-hud-summary">
-        {parts.join(' · ')} selected
+        {parts.join(' · ')} {t.hud.selectedSuffix}
       </span>
 
       <Separator orientation="vertical" decorative className={styles.divider} />
 
-      <fieldset className={styles.swatches} aria-label="Node colors">
+      <fieldset className={styles.swatches} aria-label={t.hud.nodeColorsAria}>
         {TINT_COLOR_KEYS.map((color) => (
           <button
             key={color}
@@ -236,7 +247,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             className={styles.swatch}
             style={{ background: `var(--cf-tint-${color})` }}
             onClick={() => handleApplyColor(color)}
-            aria-label={`Set color ${color}`}
+            aria-label={`${t.hud.setColorPrefix} ${color}`}
             data-testid={`cf-hud-color-${color}`}
           />
         ))}
@@ -244,8 +255,8 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
           type="button"
           className={`${styles.swatch} ${styles.swatchClear}`}
           onClick={() => handleApplyColor(undefined)}
-          aria-label="Clear color"
-          title="Clear color"
+          aria-label={t.hud.clearColor}
+          title={t.hud.clearColor}
         >
           ×
         </button>
@@ -264,7 +275,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               <Input
                 type="text"
                 className={styles.inlineInput}
-                placeholder="Group name..."
+                placeholder={t.hud.newGroupPlaceholder}
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 onKeyDown={(e) => {
@@ -272,7 +283,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                   if (e.key === 'Enter') handleCreateGroupSubmit()
                   if (e.key === 'Escape') setCreatingGroup(false)
                 }}
-                aria-label="New group name"
+                aria-label={t.hud.newGroupAria}
                 data-testid="cf-hud-new-group-input"
               />
               <Button
@@ -283,7 +294,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                 onClick={handleCreateGroupSubmit}
                 data-testid="cf-hud-new-group-confirm"
               >
-                Create
+                {t.hud.create}
               </Button>
             </div>
           ) : (
@@ -292,13 +303,13 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               size="xs"
               className={styles.btn}
               onClick={() => {
-                setNewGroupName(`Group ${doc.groups.length + 1}`)
+                setNewGroupName(`${t.hud.groupPrefix} ${doc.groups.length + 1}`)
                 setCreatingGroup(true)
               }}
               data-testid="cf-hud-new-group"
             >
               <PlusIcon size={12} />
-              New group
+              {t.hud.newGroup}
             </Button>
           )}
 
@@ -311,7 +322,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
                 onClick={() => setGroupMenuOpen((prev) => !prev)}
                 data-testid="cf-hud-add-to-group-btn"
               >
-                Add to group
+                {t.hud.addToGroup}
                 <ChevronDownIcon size={11} />
               </Button>
               {groupMenuOpen ? (
@@ -357,7 +368,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               onClick={() => engine.removeTablesFromGroup(selectedTableIds)}
               data-testid="cf-hud-remove-from-group"
             >
-              Remove from group
+              {t.hud.removeFromGroup}
             </Button>
           ) : null}
 
@@ -372,7 +383,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             data-testid="cf-hud-hide"
           >
             <EyeOffIcon size={12} />
-            Hide
+            {t.hud.hide}
           </Button>
         </>
       ) : null}
@@ -396,7 +407,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
               data-testid="cf-hud-edit-memo"
             >
               <EditIcon size={12} />
-              Edit
+              {t.hud.edit}
             </Button>
           ) : null}
           <Button
@@ -407,7 +418,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             data-testid="cf-hud-duplicate-memo"
           >
             <CopyIcon size={12} />
-            Duplicate
+            {t.hud.duplicate}
           </Button>
           <Button
             variant="outline"
@@ -418,7 +429,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
             data-testid="cf-hud-delete-memo"
           >
             <TrashIcon size={12} />
-            Delete
+            {t.hud.delete}
           </Button>
         </>
       ) : null}
@@ -428,7 +439,7 @@ export const SelectionHud = ({ engine }: SelectionHudProps) => {
         size="icon-xs"
         className={styles.closeBtn}
         onClick={() => engine.clearSelection()}
-        aria-label="Clear selection"
+        aria-label={t.hud.clearSelection}
         data-testid="cf-hud-clear"
       >
         <CloseIcon size={13} />

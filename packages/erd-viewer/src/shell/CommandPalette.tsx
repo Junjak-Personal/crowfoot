@@ -1,6 +1,7 @@
 import type { DiffKind, ErdGroup, ErdTable } from '@crowfoot/erd-engine'
 import { Input } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import { SearchIcon } from '../primitives/Icons.tsx'
 import styles from './CommandPalette.module.css'
 import {
@@ -33,6 +34,7 @@ export const CommandPalette = ({
   onSelectTable,
   onClose,
 }: CommandPaletteProps) => {
+  const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -103,7 +105,7 @@ export const CommandPalette = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Search tables and columns"
+        aria-label={t.palette.ariaLabel}
         className={styles.dialog}
         data-testid="cf-command-palette"
       >
@@ -114,11 +116,11 @@ export const CommandPalette = ({
             type="text"
             data-ds-custom=""
             className={styles.input}
-            placeholder="Jump to table or column..."
+            placeholder={t.palette.placeholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            aria-label="Search tables and columns"
+            aria-label={t.palette.ariaLabel}
             data-testid="cf-command-palette-input"
           />
           <span className={styles.escHint}>ESC</span>
@@ -131,7 +133,7 @@ export const CommandPalette = ({
           data-testid="cf-command-palette-results"
         >
           {results.length === 0 ? (
-            <div className={styles.empty}>No matching tables or columns</div>
+            <div className={styles.empty}>{t.palette.empty}</div>
           ) : (
             results.map((item, idx) => {
               const isSelected = idx === selectedIndex
@@ -166,8 +168,10 @@ export const CommandPalette = ({
                     {item.kind === 'column' ? (
                       <span className={styles.typePill}>{item.columnType}</span>
                     ) : (
-                      <span className={styles.typePill}>
-                        {item.columnCount} cols
+                      <span className={styles.countMeta}>
+                        {locale === 'ko'
+                          ? `${item.columnCount}${t.palette.colsUnit}`
+                          : `${item.columnCount} ${t.palette.colsUnit}`}
                       </span>
                     )}
                     {item.groupName ? (
@@ -190,8 +194,12 @@ export const CommandPalette = ({
         </div>
 
         <div className={styles.footer}>
-          <span>↑↓ Navigate · ↵ Jump &amp; inspect</span>
-          <span>{results.length} results</span>
+          <span>{t.palette.footerHint}</span>
+          <span className={styles.footerCount}>
+            {locale === 'ko'
+              ? `${results.length}${t.palette.resultsUnit}`
+              : `${results.length} ${t.palette.resultsUnit}`}
+          </span>
         </div>
       </div>
     </div>
