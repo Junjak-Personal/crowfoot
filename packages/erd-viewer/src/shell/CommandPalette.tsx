@@ -1,4 +1,5 @@
 import type { DiffKind, ErdGroup, ErdTable } from '@crowfoot/erd-engine'
+import { Input } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../primitives/Icons.tsx'
 import styles from './CommandPalette.module.css'
@@ -14,10 +15,16 @@ export type CommandPaletteProps = {
   readonly onClose: () => void
 }
 
-const DIFF_COLOR: Readonly<Record<DiffKind, string>> = {
-  added: 'var(--cf-diff-added)',
-  removed: 'var(--cf-diff-removed)',
-  modified: 'var(--cf-diff-modified)',
+const DIFF_SYMBOL: Readonly<Record<DiffKind, string>> = {
+  added: '+',
+  removed: '−',
+  modified: '~',
+}
+
+const DIFF_CLASS: Readonly<Record<DiffKind, string>> = {
+  added: styles.diffAdded ?? '',
+  removed: styles.diffRemoved ?? '',
+  modified: styles.diffModified ?? '',
 }
 
 export const CommandPalette = ({
@@ -59,6 +66,7 @@ export const CommandPalette = ({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape') {
       event.preventDefault()
       onClose()
@@ -101,9 +109,10 @@ export const CommandPalette = ({
       >
         <div className={styles.inputRow}>
           <SearchIcon size={15} className={styles.inputIcon} />
-          <input
+          <Input
             ref={inputRef}
             type="text"
+            data-ds-custom=""
             className={styles.input}
             placeholder="Jump to table or column..."
             value={query}
@@ -162,13 +171,16 @@ export const CommandPalette = ({
                       </span>
                     )}
                     {item.groupName ? (
-                      <span className={styles.groupPill}>{item.groupName}</span>
+                      <span className={styles.groupLabel}>
+                        {item.groupName}
+                      </span>
                     ) : null}
                     {item.diffKind ? (
                       <span
-                        className={styles.diffDot}
-                        style={{ background: DIFF_COLOR[item.diffKind] }}
-                      />
+                        className={`${styles.diffMark} ${DIFF_CLASS[item.diffKind]}`}
+                      >
+                        {DIFF_SYMBOL[item.diffKind]}
+                      </span>
                     ) : null}
                   </span>
                 </button>

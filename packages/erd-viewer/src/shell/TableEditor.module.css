@@ -1,7 +1,7 @@
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .section {
@@ -11,60 +11,104 @@
 }
 
 .sectionTitle {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--cf-border-subtle);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--cf-text-muted);
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground, var(--cf-text-muted));
 }
 
-.input,
-.select,
-.textarea {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
-  color: var(--cf-text-primary);
+.compactField > div {
+  gap: 6px;
+}
+
+.compactField label {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--cf-border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground, var(--cf-text-muted));
+}
+
+.compactSelectField > div {
+  gap: 4px;
+}
+
+.compactSelectField label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground, var(--cf-text-muted));
+}
+
+.input {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
   font-size: 12px;
-  outline: none;
+  line-height: 1.3;
+  background: var(--background, var(--cf-bg-canvas));
+  border-color: var(--ds-field-border, var(--cf-border));
 }
 
-.input:focus,
-.select:focus,
-.textarea:focus {
-  border-color: var(--cf-accent-fk);
+.select {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 26px 0 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  background-color: var(--background, var(--cf-bg-canvas));
+  border-color: var(--ds-field-border, var(--cf-border));
+}
+
+@supports (appearance: base-select) {
+  .select {
+    padding: 0 8px;
+  }
+}
+
+.textarea {
+  min-height: 54px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--background, var(--cf-bg-canvas));
+  border-color: var(--ds-field-border, var(--cf-border));
 }
 
 .monoInput {
   font-family: var(--cf-font-mono);
 }
 
-.textarea {
-  min-height: 54px;
-  resize: vertical;
-}
-
 .rowList {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
 .colCard {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
-  border: 1px solid var(--cf-border-subtle);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cf-border-subtle);
+}
+
+.colCard:first-child {
+  padding-top: 2px;
+}
+
+.colCard:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
 }
 
 .grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -73,67 +117,66 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 26px;
+  padding-top: 1px;
 }
 
 .checkboxGroup {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
-.checkboxLabel {
+.checkboxGroup label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--cf-text-secondary);
-  cursor: pointer;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--cf-border);
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-elevated);
-  color: var(--cf-text-secondary);
+  gap: 6px;
   font-size: 11px;
   font-weight: 500;
-  cursor: pointer;
+  line-height: 1;
+  color: var(--cf-text-secondary);
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--cf-bg-hover);
-  color: var(--cf-text-primary);
+.checkboxControl {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
 }
 
-.btnPrimary {
-  border-color: var(--cf-accent-fk);
-  background: rgba(56, 189, 248, 0.16);
-  color: var(--cf-text-primary);
+.checkboxControl:checked::after {
+  width: 4.5px;
+  height: 8px;
+  border-width: 0 1.75px 1.75px 0;
+  transform: translateY(-1px) rotate(45deg);
 }
 
-.btnDanger {
-  color: var(--cf-diff-removed);
-  border-color: rgba(239, 68, 68, 0.35);
+.actionSubmitBtn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 5px;
+  --button-glyph: 12px;
 }
 
-.btnDanger:hover {
-  background: var(--cf-diff-removed-bg);
+.fullWidthBtn {
+  width: 100%;
+  height: 30px;
+  margin-top: 2px;
+}
+
+.iconDeleteBtn {
+  width: 26px;
+  height: 26px;
+  border-color: transparent;
+  --button-glyph: 12px;
 }
 
 .addForm {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-elevated);
-  border: 1px dashed var(--cf-border-strong);
+  gap: 7px;
+  padding: 2px 0 4px;
 }
 
 .relRow {
@@ -141,10 +184,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--cf-radius-sm);
-  background: var(--cf-bg-canvas);
-  border: 1px solid var(--cf-border-subtle);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cf-border-subtle);
+}
+
+.relRow:last-child {
+  border-bottom: none;
 }
 
 .relLabel {

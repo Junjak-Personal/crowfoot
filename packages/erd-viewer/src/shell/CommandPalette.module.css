@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--cf-z-modal);
-  background: rgba(5, 7, 11, 0.62);
+  background: rgba(5, 7, 11, 0.64);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-start;
@@ -15,8 +15,8 @@
   max-height: 70vh;
   display: flex;
   flex-direction: column;
-  background: var(--cf-bg-surface);
-  border: 1px solid var(--cf-border-strong);
+  background: var(--card, var(--cf-bg-surface));
+  border: 1px solid var(--border-strong, var(--cf-border-strong));
   border-radius: var(--cf-radius-lg);
   box-shadow: var(--cf-shadow-lg);
   overflow: hidden;
@@ -26,34 +26,39 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--cf-border-subtle);
 }
 
 .inputIcon {
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   flex-shrink: 0;
 }
 
 .input {
   flex: 1;
+  height: 28px;
+  min-height: 28px;
   border: none;
   background: transparent;
-  color: var(--cf-text-primary);
+  padding: 0;
+  box-shadow: none;
+  color: var(--foreground, var(--cf-text-primary));
   font-size: 14px;
   outline: none;
 }
 
-.input::placeholder {
-  color: var(--cf-text-muted);
+.input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .escHint {
   font-size: 10px;
   font-family: var(--cf-font-mono);
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   padding: 2px 6px;
-  border: 1px solid var(--cf-border);
+  border: 1px solid var(--border, var(--cf-border));
   border-radius: var(--cf-radius-xs);
 }
 
@@ -69,11 +74,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: none;
   border-radius: var(--cf-radius-sm);
   background: transparent;
-  color: var(--cf-text-primary);
+  color: var(--foreground, var(--cf-text-primary));
   text-align: left;
   cursor: pointer;
 }
@@ -91,20 +96,16 @@
 }
 
 .kindTag {
+  min-width: 24px;
   font-size: 10px;
   font-family: var(--cf-font-mono);
   font-weight: 600;
-  padding: 1px 5px;
-  border-radius: var(--cf-radius-xs);
-  background: var(--cf-bg-elevated);
-  color: var(--cf-text-muted);
-  border: 1px solid var(--cf-border);
+  color: var(--muted-foreground, var(--cf-text-muted));
   flex-shrink: 0;
 }
 
 .kindTagColumn {
-  color: var(--cf-accent-fk);
-  border-color: rgba(56, 189, 248, 0.35);
+  color: var(--accent-foreground, var(--cf-accent-fk));
 }
 
 .itemTitle {
@@ -116,27 +117,25 @@
 }
 
 .colSuffix {
-  color: var(--cf-accent-fk);
+  color: var(--accent-foreground, var(--cf-accent-fk));
 }
 
 .itemMeta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .typePill {
   font-size: 11px;
   font-family: var(--cf-font-mono);
-  color: var(--cf-text-muted);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground, var(--cf-text-muted));
 }
 
-.groupPill {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--cf-bg-elevated);
+.groupLabel {
+  font-size: 11px;
   color: var(--cf-text-secondary);
   max-width: 130px;
   overflow: hidden;
@@ -144,10 +143,24 @@
   white-space: nowrap;
 }
 
-.diffDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.diffMark {
+  font-family: var(--cf-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 10px;
+  text-align: center;
+}
+
+.diffAdded {
+  color: var(--cf-diff-added);
+}
+
+.diffRemoved {
+  color: var(--cf-diff-removed);
+}
+
+.diffModified {
+  color: var(--cf-diff-modified);
 }
 
 .footer {
@@ -156,14 +169,14 @@
   justify-content: space-between;
   padding: 8px 14px;
   border-top: 1px solid var(--cf-border-subtle);
-  background: var(--cf-bg-canvas);
-  color: var(--cf-text-muted);
+  background: var(--background, var(--cf-bg-canvas));
+  color: var(--muted-foreground, var(--cf-text-muted));
   font-size: 11px;
 }
 
 .empty {
   padding: 28px 16px;
   text-align: center;
-  color: var(--cf-text-muted);
+  color: var(--muted-foreground, var(--cf-text-muted));
   font-size: 12px;
 }

@@ -5,6 +5,10 @@ inputs:
     required: false
     type: string
     default: '.'
+  github-packages-token:
+    required: false
+    type: string
+    default: ''
 
 runs:
   using: composite
@@ -21,5 +25,16 @@ runs:
         cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile --prefer-offline
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.github-packages-token }}
+      run: |
+        if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+          AUTH_NPMRC="$(mktemp)"
+          trap 'rm -f "$AUTH_NPMRC"' EXIT
+          chmod 600 "$AUTH_NPMRC"
+          printf '//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$AUTH_NPMRC"
+          NPM_CONFIG_USERCONFIG="$AUTH_NPMRC" pnpm install --frozen-lockfile --prefer-offline
+        else
+          pnpm install --frozen-lockfile --prefer-offline
+        fi
       working-directory: ${{ inputs.working-directory }}

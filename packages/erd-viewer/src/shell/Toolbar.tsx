@@ -5,6 +5,7 @@ import type {
   FocusDepth,
   ShowMode,
 } from '@crowfoot/erd-engine'
+import { Button, Separator, Spinner } from '@junjak-personal/design-system'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   ChevronDownIcon,
@@ -57,42 +58,50 @@ const ShowModeControls = ({
   return (
     <div className={styles.group}>
       <fieldset className={styles.segmented} aria-label="Show mode">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${showMode === 'ALL_FIELDS' ? styles.segBtnActive : ''}`}
+          aria-pressed={showMode === 'ALL_FIELDS'}
           onClick={() => handleShowMode('ALL_FIELDS')}
           data-testid="cf-show-all"
         >
           All
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${showMode === 'KEY_ONLY' ? styles.segBtnActive : ''}`}
+          aria-pressed={showMode === 'KEY_ONLY'}
           onClick={() => handleShowMode('KEY_ONLY')}
           data-testid="cf-show-key"
         >
           Key
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${showMode === 'TABLE_NAME' ? styles.segBtnActive : ''}`}
+          aria-pressed={showMode === 'TABLE_NAME'}
           onClick={() => handleShowMode('TABLE_NAME')}
           data-testid="cf-show-table"
         >
           Table
-        </button>
+        </Button>
       </fieldset>
 
-      <button
-        type="button"
-        className={`${styles.iconBtn} ${showGroups ? styles.iconBtnActive : ''}`}
+      <Button
+        variant="outline"
+        size="xs"
+        className={`${styles.toolBtn} ${showGroups ? styles.toolBtnActive : ''}`}
+        aria-pressed={showGroups}
         onClick={handleToggleGroups}
         data-testid="cf-toggle-groups"
         {...groupTooltip}
       >
         <LayersIcon size={13} />
         Groups
-      </button>
+      </Button>
     </div>
   )
 }
@@ -122,30 +131,36 @@ const DiffModeControls = ({
         className={styles.segmented}
         aria-label="Schema diff display mode"
       >
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${diffMode === 'off' ? styles.segBtnActive : ''}`}
+          aria-pressed={diffMode === 'off'}
           onClick={() => handleMode('off')}
           data-testid="cf-diff-off"
         >
           Off
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${diffMode === 'overlay' ? styles.segBtnActive : ''}`}
+          aria-pressed={diffMode === 'overlay'}
           onClick={() => handleMode('overlay')}
           data-testid="cf-diff-overlay"
         >
           Overlay
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
           className={`${styles.segBtn} ${diffMode === 'only' ? styles.segBtnActive : ''}`}
+          aria-pressed={diffMode === 'only'}
           onClick={() => handleMode('only')}
           data-testid="cf-diff-only"
         >
           Changed Only
-        </button>
+        </Button>
       </fieldset>
 
       <div className={styles.diffSummary} data-testid="cf-diff-summary-badge">
@@ -174,31 +189,36 @@ const FocusModeChip = ({ engine }: { readonly engine: ErdEngine | null }) => {
     <div className={styles.focusChip} data-testid="cf-focus-chip">
       <FocusIcon size={12} />
       <span className={styles.focusLabel}>Focus: {focusState.tableId}</span>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="xs"
         className={`${styles.hopBtn} ${focusState.depth === 1 ? styles.hopBtnActive : ''}`}
+        aria-pressed={focusState.depth === 1}
         onClick={() => handleDepth(1)}
         data-testid="cf-focus-depth-1"
       >
         1-hop
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="outline"
+        size="xs"
         className={`${styles.hopBtn} ${focusState.depth === 2 ? styles.hopBtnActive : ''}`}
+        aria-pressed={focusState.depth === 2}
         onClick={() => handleDepth(2)}
         data-testid="cf-focus-depth-2"
       >
         2-hop
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
         className={styles.focusClearBtn}
         onClick={handleClear}
         aria-label="Clear focus mode"
         data-testid="cf-focus-clear"
       >
         <CloseIcon size={11} />
-      </button>
+      </Button>
     </div>
   )
 }
@@ -221,22 +241,25 @@ const EditModeControls = ({
 
   return (
     <div className={styles.group}>
-      <button
-        type="button"
-        className={`${styles.iconBtn} ${editMode ? styles.iconBtnActive : ''}`}
+      <Button
+        variant="outline"
+        size="xs"
+        className={`${styles.toolBtn} ${editMode ? styles.toolBtnActive : ''}`}
+        aria-pressed={editMode}
         onClick={() => engine?.setEditMode(!editMode)}
         data-testid="cf-toggle-edit-mode"
         {...editTip}
       >
         <EditIcon size={13} />
         {editMode ? 'Editing' : 'Edit'}
-      </button>
+      </Button>
 
       {editMode ? (
         <>
-          <button
-            type="button"
-            className={styles.iconBtn}
+          <Button
+            variant="outline"
+            size="xs"
+            className={styles.toolBtn}
             onClick={() => {
               if (!engine) return
               const memo = engine.addMemo()
@@ -247,29 +270,31 @@ const EditModeControls = ({
           >
             <MemoIcon size={13} />
             Memo
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            className={styles.iconBtn}
+          <Button
+            variant="outline"
+            size="icon-xs"
+            className={styles.toolIconBtn}
             onClick={() => engine?.undo()}
             disabled={!canUndo}
             data-testid="cf-undo"
             {...undoTip}
           >
             <UndoIcon size={13} />
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            className={styles.iconBtn}
+          <Button
+            variant="outline"
+            size="icon-xs"
+            className={styles.toolIconBtn}
             onClick={() => engine?.redo()}
             disabled={!canRedo}
             data-testid="cf-redo"
             {...redoTip}
           >
             <RedoIcon size={13} />
-          </button>
+          </Button>
         </>
       ) : null}
     </div>
@@ -319,8 +344,15 @@ export const Toolbar = ({
         setExportOpen(false)
       }
     }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExportOpen(false)
+    }
     window.addEventListener('mousedown', handleOutside)
-    return () => window.removeEventListener('mousedown', handleOutside)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleKey)
+    }
   }, [exportOpen])
 
   const handleChooseExport = (scope: ExportPngScope) => {
@@ -331,31 +363,38 @@ export const Toolbar = ({
   return (
     <header className={styles.topBar} data-testid="cf-toolbar">
       <div className={styles.group}>
-        <button
-          type="button"
-          className={`${styles.iconBtn} ${leftPaneOpen ? styles.iconBtnActive : ''}`}
+        <Button
+          variant="outline"
+          size="xs"
+          className={`${styles.toolBtn} ${leftPaneOpen ? styles.toolBtnActive : ''}`}
+          aria-pressed={leftPaneOpen}
           onClick={onToggleLeftPane}
           data-testid="cf-toggle-left-pane"
           {...sidebarTip}
         >
-          <SidebarIcon size={14} />
+          <SidebarIcon size={13} />
           Tables
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          className={styles.iconBtn}
+        <Button
+          variant="outline"
+          size="xs"
+          className={styles.toolBtn}
           onClick={onOpenPalette}
           data-testid="cf-open-palette"
         >
           <SearchIcon size={13} />
           Search
           <span className={styles.kbd}>⌘K</span>
-        </button>
+        </Button>
 
         {headerSlot ? (
           <>
-            <span className={styles.divider} />
+            <Separator
+              orientation="vertical"
+              decorative
+              className={styles.divider}
+            />
             {headerSlot}
           </>
         ) : null}
@@ -366,46 +405,61 @@ export const Toolbar = ({
       <div className={styles.group}>
         <DiffModeControls engine={engine} />
 
-        <span className={styles.divider} />
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
 
         <ShowModeControls engine={engine} />
 
-        <span className={styles.divider} />
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
 
         <EditModeControls engine={engine} />
 
-        <span className={styles.divider} />
+        <Separator
+          orientation="vertical"
+          decorative
+          className={styles.divider}
+        />
 
-        <button
-          type="button"
-          className={styles.iconBtn}
+        <Button
+          variant="outline"
+          size="xs"
+          className={styles.toolBtn}
           onClick={onTidyUp}
           disabled={isTidying}
           data-testid="cf-tidy-up"
           {...tidyTip}
         >
           {isTidying ? (
-            <span className={styles.spinner} />
+            <Spinner className={styles.spinner} />
           ) : (
             <SparklesIcon size={13} />
           )}
           {isTidying ? 'Laying out…' : 'Tidy Up'}
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          className={styles.iconBtn}
+        <Button
+          variant="outline"
+          size="xs"
+          className={styles.toolBtn}
           onClick={onCopyShareLink}
           data-testid="cf-copy-share-link"
         >
           <ShareIcon size={13} />
           Share
-        </button>
+        </Button>
 
         <div ref={exportWrapRef} className={styles.dropdownWrap}>
-          <button
-            type="button"
-            className={styles.iconBtn}
+          <Button
+            variant="outline"
+            size="xs"
+            className={`${styles.toolBtn} ${exportOpen ? styles.toolBtnActive : ''}`}
             onClick={() => setExportOpen((prev) => !prev)}
             disabled={isExporting}
             aria-expanded={exportOpen}
@@ -413,13 +467,13 @@ export const Toolbar = ({
             data-testid="cf-export-menu-btn"
           >
             {isExporting ? (
-              <span className={styles.spinner} />
+              <Spinner className={styles.spinner} />
             ) : (
               <DownloadIcon size={13} />
             )}
             Export PNG
             <ChevronDownIcon size={11} />
-          </button>
+          </Button>
 
           {exportOpen ? (
             <div
@@ -427,24 +481,26 @@ export const Toolbar = ({
               role="menu"
               data-testid="cf-export-menu"
             >
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="xs"
                 role="menuitem"
                 className={styles.dropdownItem}
                 onClick={() => handleChooseExport('whole')}
                 data-testid="cf-export-whole"
               >
                 Whole Diagram (PNG)
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
                 role="menuitem"
                 className={styles.dropdownItem}
                 onClick={() => handleChooseExport('viewport')}
                 data-testid="cf-export-viewport"
               >
                 Current Viewport (PNG)
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -469,36 +525,39 @@ export const ZoomControls = ({
 
   return (
     <div className={styles.zoomPill} data-testid="cf-zoom-controls">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon-xs"
         className={styles.zoomBtn}
         onClick={() => engine?.zoomOut()}
         data-testid="cf-zoom-out"
         {...zoomOutTip}
       >
         <ZoomOutIcon size={14} />
-      </button>
+      </Button>
       <span className={styles.zoomPct} data-testid="cf-zoom-pct">
         {zoomPct}%
       </span>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon-xs"
         className={styles.zoomBtn}
         onClick={() => engine?.zoomIn()}
         data-testid="cf-zoom-in"
         {...zoomInTip}
       >
         <ZoomInIcon size={14} />
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
         className={styles.zoomBtn}
         onClick={() => engine?.fitView(260)}
         data-testid="cf-fit-view"
         {...fitTip}
       >
         <FitViewIcon size={14} />
-      </button>
+      </Button>
     </div>
   )
 }

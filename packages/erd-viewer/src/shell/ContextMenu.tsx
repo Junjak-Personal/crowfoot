@@ -4,6 +4,7 @@ import type {
   TintColorKey,
 } from '@crowfoot/erd-engine'
 import { TINT_COLOR_KEYS } from '@crowfoot/schema'
+import { Button, Separator } from '@junjak-personal/design-system'
 import { useEffect, useRef } from 'react'
 import {
   CopyIcon,
@@ -117,8 +118,9 @@ export const ContextMenu = ({
       {target.kind === 'none' ? (
         <>
           <div className={styles.sectionLabel}>Canvas</div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() =>
@@ -135,9 +137,10 @@ export const ContextMenu = ({
           >
             <MemoIcon size={13} />
             Add Memo here
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => engine.fitView(260))}
@@ -145,9 +148,10 @@ export const ContextMenu = ({
           >
             <FitViewIcon size={13} />
             Fit to View
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(onTidyUp)}
@@ -155,15 +159,16 @@ export const ContextMenu = ({
           >
             <SparklesIcon size={13} />
             Tidy Up (ELK)
-          </button>
+          </Button>
         </>
       ) : null}
 
       {target.kind === 'table' ? (
         <>
           <div className={styles.sectionLabel}>{target.tableId}</div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => onSelectTable(target.tableId))}
@@ -171,9 +176,10 @@ export const ContextMenu = ({
           >
             <TableIcon size={13} />
             Open Details
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => engine.focusTable(target.tableId, 1))}
@@ -181,9 +187,10 @@ export const ContextMenu = ({
           >
             <FocusIcon size={13} />
             Focus 1-hop
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => engine.focusTable(target.tableId, 2))}
@@ -191,18 +198,19 @@ export const ContextMenu = ({
           >
             <FocusIcon size={13} />
             Focus 2-hop
-          </button>
-          <div className={styles.separator} />
+          </Button>
+          <Separator className={styles.separator} />
           <div className={styles.sectionLabel}>Color</div>
           <ColorRow
             onPick={(color) =>
               run(() => engine.setTablesColor([target.tableId], color))
             }
           />
-          <div className={styles.separator} />
+          <Separator className={styles.separator} />
           {doc.groups.some((g) => g.tableNames.includes(target.tableId)) ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               role="menuitem"
               className={styles.item}
               onClick={() =>
@@ -212,10 +220,11 @@ export const ContextMenu = ({
             >
               <TrashIcon size={13} />
               Remove from group
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               role="menuitem"
               className={styles.item}
               onClick={() =>
@@ -231,10 +240,11 @@ export const ContextMenu = ({
             >
               <PlusIcon size={13} />
               New group from table
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() =>
@@ -247,9 +257,10 @@ export const ContextMenu = ({
           >
             <LinkIcon size={13} />
             Connect relation (FK)
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() =>
@@ -259,7 +270,7 @@ export const ContextMenu = ({
           >
             <EyeOffIcon size={13} />
             Hide table
-          </button>
+          </Button>
         </>
       ) : null}
 
@@ -268,8 +279,9 @@ export const ContextMenu = ({
           <div className={styles.sectionLabel}>
             {doc.groups.find((g) => g.id === target.groupId)?.name ?? 'Group'}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => engine.selectGroupMembers(target.groupId))}
@@ -277,8 +289,8 @@ export const ContextMenu = ({
           >
             <TableIcon size={13} />
             Select all members
-          </button>
-          <div className={styles.separator} />
+          </Button>
+          <Separator className={styles.separator} />
           <div className={styles.sectionLabel}>Group color</div>
           <ColorRow
             allowClear={false}
@@ -286,9 +298,11 @@ export const ContextMenu = ({
               run(() => engine.updateGroup(target.groupId, { color }))
             }
           />
-          <div className={styles.separator} />
-          <button
-            type="button"
+          <Separator className={styles.separator} />
+          <Button
+            variant="outline"
+            tone="danger"
+            size="xs"
             role="menuitem"
             className={`${styles.item} ${styles.itemDanger}`}
             onClick={() => run(() => engine.deleteGroup(target.groupId))}
@@ -296,15 +310,16 @@ export const ContextMenu = ({
           >
             <TrashIcon size={13} />
             Ungroup
-          </button>
+          </Button>
         </>
       ) : null}
 
       {target.kind === 'memo' || target.kind === 'memo-handle' ? (
         <>
           <div className={styles.sectionLabel}>Memo</div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() =>
@@ -317,9 +332,10 @@ export const ContextMenu = ({
           >
             <EditIcon size={13} />
             Edit text
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
             role="menuitem"
             className={styles.item}
             onClick={() => run(() => engine.duplicateMemos([target.memoId]))}
@@ -327,17 +343,19 @@ export const ContextMenu = ({
           >
             <CopyIcon size={13} />
             Duplicate
-          </button>
-          <div className={styles.separator} />
+          </Button>
+          <Separator className={styles.separator} />
           <div className={styles.sectionLabel}>Memo color</div>
           <ColorRow
             onPick={(color) =>
               run(() => engine.setMemosColor([target.memoId], color))
             }
           />
-          <div className={styles.separator} />
-          <button
-            type="button"
+          <Separator className={styles.separator} />
+          <Button
+            variant="outline"
+            tone="danger"
+            size="xs"
             role="menuitem"
             className={`${styles.item} ${styles.itemDanger}`}
             onClick={() => run(() => engine.deleteMemos([target.memoId]))}
@@ -345,7 +363,7 @@ export const ContextMenu = ({
           >
             <TrashIcon size={13} />
             Delete memo
-          </button>
+          </Button>
         </>
       ) : null}
     </div>

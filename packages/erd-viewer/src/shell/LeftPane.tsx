@@ -4,6 +4,7 @@ import type {
   ErdGroup,
   ErdTable,
 } from '@crowfoot/erd-engine'
+import { Button, Input } from '@junjak-personal/design-system'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useRef, useState } from 'react'
 import {
@@ -31,7 +32,7 @@ const EMPTY_IDS: readonly string[] = []
 
 const DIFF_SYMBOL: Readonly<Record<DiffKind, string>> = {
   added: '+',
-  removed: '-',
+  removed: '−',
   modified: '~',
 }
 
@@ -41,8 +42,8 @@ const DIFF_CLASS: Readonly<Record<DiffKind, string>> = {
   modified: styles.diffModified ?? '',
 }
 
-const GROUP_ROW_HEIGHT = 32
-const TABLE_ROW_HEIGHT = 34
+const GROUP_ROW_HEIGHT = 30
+const TABLE_ROW_HEIGHT = 32
 
 export const LeftPane = ({
   engine,
@@ -120,26 +121,27 @@ export const LeftPane = ({
     >
       <div className={styles.header}>
         <div className={styles.headerTop}>
-          <div>
-            <span className={styles.title}>Tables</span>{' '}
+          <div className={styles.titleRow}>
+            <span className={styles.title}>Tables</span>
             <span className={styles.count} data-testid="cf-left-pane-count">
               {model.matchedTableCount} / {model.totalTableCount}
             </span>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             className={styles.closeBtn}
             onClick={onClose}
             aria-label="Collapse sidebar"
             data-testid="cf-left-pane-close"
           >
             <CloseIcon size={13} />
-          </button>
+          </Button>
         </div>
 
         <div className={styles.searchWrap}>
           <SearchIcon size={13} className={styles.searchIcon} />
-          <input
+          <Input
             type="text"
             className={styles.searchInput}
             placeholder="Filter tables..."
@@ -149,47 +151,52 @@ export const LeftPane = ({
             data-testid="cf-left-pane-search"
           />
           {query ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-xs"
               className={styles.clearBtn}
               onClick={() => setQuery('')}
               aria-label="Clear filter"
             >
               <CloseIcon size={11} />
-            </button>
+            </Button>
           ) : null}
         </div>
 
         <div className={styles.controlsRow}>
           {hasDiff ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               className={`${styles.pillBtn} ${changedOnly ? styles.pillBtnActive : ''}`}
+              aria-pressed={changedOnly}
               onClick={() => setChangedOnly((prev) => !prev)}
               data-testid="cf-left-pane-changed-filter"
             >
               Changed only
-            </button>
+            </Button>
           ) : (
             <span />
           )}
           <div className={styles.bulkActions}>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               className={styles.pillBtn}
               onClick={handleShowAll}
               data-testid="cf-left-pane-show-all"
             >
               Show all
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
               className={styles.pillBtn}
               onClick={handleHideAll}
               data-testid="cf-left-pane-hide-all"
             >
               Hide all
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -232,16 +239,10 @@ export const LeftPane = ({
                       ) : (
                         <ChevronDownIcon size={12} />
                       )}
-                      {row.color ? (
-                        <span
-                          className={styles.groupDot}
-                          style={{ background: `var(--cf-tint-${row.color})` }}
-                        />
-                      ) : null}
                       <span className={styles.groupName}>{row.name}</span>
                       {row.changedCount > 0 ? (
                         <span className={styles.groupDelta}>
-                          Δ {row.changedCount}
+                          Δ{row.changedCount}
                         </span>
                       ) : null}
                       <span className={styles.groupCount}>
@@ -278,7 +279,7 @@ export const LeftPane = ({
                       <span className={styles.tableName}>{row.table.name}</span>
                       {diffKind ? (
                         <span
-                          className={`${styles.diffBadge} ${DIFF_CLASS[diffKind]}`}
+                          className={`${styles.diffMark} ${DIFF_CLASS[diffKind]}`}
                         >
                           {DIFF_SYMBOL[diffKind]}
                         </span>
@@ -287,8 +288,9 @@ export const LeftPane = ({
                         {row.table.columns.length}
                       </span>
                     </button>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
                       className={styles.eyeBtn}
                       onClick={() => handleToggleVisibility(row.table.id)}
                       aria-label={
@@ -303,7 +305,7 @@ export const LeftPane = ({
                       ) : (
                         <EyeIcon size={13} />
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )

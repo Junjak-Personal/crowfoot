@@ -24,9 +24,11 @@ type ToastContextValue = {
 const ToastContext = createContext<ToastContextValue | null>(null)
 
 const VARIANT_BORDER: Readonly<Record<ToastVariant, string>> = {
-  info: 'var(--cf-border-strong)',
-  success: 'var(--cf-diff-added)',
-  error: 'var(--cf-diff-removed)',
+  info: 'var(--border-strong, var(--cf-border-strong))',
+  success:
+    'color-mix(in srgb, var(--success, var(--cf-diff-added)) 42%, var(--border, var(--cf-border)))',
+  error:
+    'color-mix(in srgb, var(--danger, var(--cf-diff-removed)) 45%, var(--border, var(--cf-border)))',
 }
 
 /**
@@ -86,21 +88,25 @@ export const RootToastProvider = ({
           }}
         >
           {toasts.map((toast) => (
-            <div
+            <output
               key={toast.id}
               data-testid="cf-toast-item"
               style={{
-                padding: '8px 12px',
-                borderRadius: 'var(--cf-radius-md)',
-                background: 'var(--cf-bg-elevated)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '7px 11px',
+                borderRadius: 'var(--cf-radius-sm)',
+                background: 'var(--card, var(--cf-bg-elevated))',
                 border: `1px solid ${VARIANT_BORDER[toast.variant]}`,
-                color: 'var(--cf-text-primary)',
+                color: 'var(--foreground, var(--cf-text-primary))',
+                fontFamily: 'var(--cf-font-sans)',
                 fontSize: 12,
                 boxShadow: 'var(--cf-shadow-md)',
               }}
             >
               {toast.message}
-            </div>
+            </output>
           ))}
         </div>
       ) : null}

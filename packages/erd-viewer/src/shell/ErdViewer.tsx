@@ -16,6 +16,12 @@ import type {
   SchemaDiffDocument,
 } from '@crowfoot/schema'
 import {
+  Button,
+  type DesignBrand,
+  DesignTheme,
+} from '@junjak-personal/design-system'
+import '@junjak-personal/design-system/styles.css'
+import {
   type ReactNode,
   useCallback,
   useEffect,
@@ -65,6 +71,19 @@ export type ErdViewerProps = {
 }
 
 const EMPTY_IDS: readonly string[] = []
+
+const CROWFOOT_BRAND: DesignBrand = {
+  primary: '#2d6a99',
+  onPrimary: '#f1f5f9',
+  secondary: {
+    background: '#1b202d',
+    foreground: '#e2e8f0',
+  },
+  accent: {
+    light: '#2d6a99',
+    dark: '#5ea9d6',
+  },
+}
 
 const isTypingElement = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
@@ -116,13 +135,14 @@ const ConnectingBanner = ({
         Click a target table to create FK from{' '}
         <strong>{connectingFrom.sourceTableId}</strong>
       </span>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="xs"
         className={styles.connectingCancel}
         onClick={() => engine.cancelConnection()}
       >
         Cancel (ESC)
-      </button>
+      </Button>
     </div>
   )
 }
@@ -566,7 +586,7 @@ const ErdViewerInner = ({
   const liveGroups = engine ? engine.getDocument().groups : erdDocument.groups
 
   return (
-    <div className="cf-root" data-testid="cf-erd-viewer">
+    <>
       <UrlSyncEffect engine={engine} enabled={syncUrl} />
 
       <Toolbar
@@ -631,14 +651,22 @@ const ErdViewerInner = ({
           onClose={() => setPaletteOpen(false)}
         />
       ) : null}
-    </div>
+    </>
   )
 }
 
 export const ErdViewer = (props: ErdViewerProps) => (
-  <RootTooltipProvider>
-    <RootToastProvider>
-      <ErdViewerInner {...props} />
-    </RootToastProvider>
-  </RootTooltipProvider>
+  <DesignTheme
+    appearance="dark"
+    radius={6}
+    brand={CROWFOOT_BRAND}
+    className="cf-root"
+    data-testid="cf-erd-viewer"
+  >
+    <RootTooltipProvider>
+      <RootToastProvider>
+        <ErdViewerInner {...props} />
+      </RootToastProvider>
+    </RootTooltipProvider>
+  </DesignTheme>
 )

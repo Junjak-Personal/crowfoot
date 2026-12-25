@@ -16,6 +16,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      packages: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,6 +24,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/pnpm-setup
+        with:
+          github-packages-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Node 26.15.1 bundles npm 11.21.3, which supports OIDC trusted publishing.
 
