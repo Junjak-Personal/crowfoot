@@ -12,6 +12,18 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.5.0
+
+### Changed
+
+- **Switched development, CI, and CLI runtime baseline to Node 26 Active LTS (`26.15.1`, Lithium).**
+  Pinned `.node-version` to `26.15.1`, declared `"engines": { "node": ">=26.0.0" }` in root and `crowfoot` CLI manifests, updated `packageManager` to `pnpm@10.34.10`, aligned `@types/node` to `26.6.12` and the CLI esbuild target to `node26`, removed the now-redundant `npm install -g npm@^11.5.1` step from `.github/workflows/release-crowfoot.yml` (Node 26.15.1 bundles `npm 11.21.3` with OIDC trusted publishing), and removed stale v1 exclusions from `.npmrc`.
+
+### Security
+
+- **Resolved all 30 known dependency advisories reported by `pnpm audit` (`5 critical`, `9 high`, `14 moderate`, `2 low` → `0`).**
+  Updated `yaml` (`2.9.1`), `turbo` (`2.11.17`), `happy-dom` (`21.0.4`), `vite` (`6.4.6`), `@vitejs/plugin-react` (`4.7.0`), `vitest` (`5.1.2`), and `syncpack` (`15.5.0`), along with safe minor/patch refreshes for `react` / `react-dom` (`19.3.1`), `@types/react` (`19.3.4`), `@types/react-dom` (`19.3.0`), `@testing-library/react` (`16.3.3`), `valibot` (`1.6.0`), and `esbuild` (`0.28.2`).
+
 ## 2.4.0
 
 ### Changed

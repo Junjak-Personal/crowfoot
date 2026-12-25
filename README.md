@@ -146,6 +146,8 @@ crowfoot init --input ./schema.sql --format postgres --output-dir ./dist --yes
 
 ## Development
 
+Use Node.js 26.15.1 or newer (`.node-version` pins the CI version) and pnpm 10.34.10, as declared in `package.json`.
+
 ```sh
 pnpm install
 pnpm build       # Build all 4 packages + bundled CLI static site
