@@ -15,7 +15,9 @@ import type {
 
 export const GEOMETRY_CONSTANTS = LAYOUT_METRICS
 
-export type TextMeasurer = (text: string, font: string) => number
+export type TextMeasurer = ((text: string, font: string) => number) & {
+  readonly clear?: () => void
+}
 
 export const createCanvasTextMeasurer = (): TextMeasurer => {
   const cache = new Map<string, number>()
@@ -30,27 +32,39 @@ export const createCanvasTextMeasurer = (): TextMeasurer => {
 
   let currentFont = ''
 
-  return (text: string, font: string): number => {
-    const key = `${font}\0${text}`
-    const cached = cache.get(key)
-    if (cached !== undefined) return cached
+  const measure: ((text: string, font: string) => number) & {
+    clear: () => void
+  } = Object.assign(
+    (text: string, font: string): number => {
+      const key = `${font}\0${text}`
+      const cached = cache.get(key)
+      if (cached !== undefined) return cached
 
-    let width: number
-    if (ctx) {
-      if (currentFont !== font) {
-        ctx.font = font
-        currentFont = font
+      let width: number
+      if (ctx) {
+        if (currentFont !== font) {
+          ctx.font = font
+          currentFont = font
+        }
+        width = ctx.measureText(text).width
+      } else {
+        const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(font)
+        const fontSize = sizeMatch?.[1] ? Number(sizeMatch[1]) : 12
+        width = text.length * fontSize * 0.6
       }
-      width = ctx.measureText(text).width
-    } else {
-      const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(font)
-      const fontSize = sizeMatch?.[1] ? Number(sizeMatch[1]) : 12
-      width = text.length * fontSize * 0.6
-    }
 
-    cache.set(key, width)
-    return width
-  }
+      cache.set(key, width)
+      return width
+    },
+    {
+      clear: () => {
+        cache.clear()
+        currentFont = ''
+      },
+    },
+  )
+
+  return measure
 }
 
 export const computeTableMetrics = (

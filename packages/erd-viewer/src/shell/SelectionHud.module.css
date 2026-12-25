@@ -20,6 +20,7 @@
 .summary {
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--foreground, var(--cf-text-primary));
   white-space: nowrap;
 }

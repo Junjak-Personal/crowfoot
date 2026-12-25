@@ -37,15 +37,9 @@
   --cf-tint-indigo: #6f7dd1;
   --cf-tint-steel: #6c7a91;
 
-  --cf-font-sans: var(
-    --ds-font-sans,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    "Segoe UI",
-    Roboto,
-    sans-serif
-  );
+  --cf-font-sans:
+    "Pretendard Variable", "Pretendard JP", "Pretendard", -apple-system,
+    BlinkMacSystemFont, system-ui, sans-serif;
   --cf-font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     monospace;
@@ -69,6 +63,9 @@
 
 /* Harmonize J-DS semantic tokens with Crowfoot's dark ERD canvas palette */
 .cf-root {
+  --ds-font-sans:
+    "Pretendard Variable", "Pretendard JP", "Pretendard", -apple-system,
+    BlinkMacSystemFont, system-ui, sans-serif;
   --background: #0f1115;
   --foreground: #e8edf5;
   --card: #141821;

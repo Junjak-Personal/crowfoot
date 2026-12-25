@@ -1,3 +1,4 @@
+export * from './i18n/index.ts'
 export * from './overlays/MemoEditorOverlay.tsx'
 export * from './primitives/Icons.tsx'
 export * from './primitives/RootToast.tsx'

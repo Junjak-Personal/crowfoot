@@ -70,7 +70,7 @@ export const DEFAULT_THEME: ErdTheme = {
   diffModified: '#d49e3d',
   diffModifiedBg: 'rgba(212, 158, 61, 0.08)',
   fontSans:
-    '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif',
+    '"Pretendard Variable", "Pretendard JP", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
   fontMono:
     'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
   tints: {

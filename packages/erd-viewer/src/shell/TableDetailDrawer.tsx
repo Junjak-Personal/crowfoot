@@ -13,6 +13,7 @@ import type {
 } from '@crowfoot/schema'
 import { Button } from '@junjak-personal/design-system'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n, type ViewerMessages } from '../i18n/index.ts'
 import {
   CloseIcon,
   EyeIcon,
@@ -93,24 +94,30 @@ const formatCardinality = (c: ErdRelation['cardinality']): string => {
   return '1:N'
 }
 
-const formatDiffSummary = (diff: TableDiff): string => {
+const formatDiffSummary = (
+  diff: TableDiff,
+  t: ViewerMessages['drawer'],
+): string => {
   const colValues = Object.values(diff.columns)
   const colAdded = colValues.filter((c) => c.kind === 'added').length
   const colMod = colValues.filter((c) => c.kind === 'modified').length
   const colRem = colValues.filter((c) => c.kind === 'removed').length
 
-  if (diff.kind === 'added') return `Added · +${colAdded} cols`
-  if (diff.kind === 'removed') return `Removed · -${colRem} cols`
+  if (diff.kind === 'added')
+    return `${t.diffAdded} · +${colAdded} ${t.diffColsUnit}`
+  if (diff.kind === 'removed')
+    return `${t.diffRemoved} · -${colRem} ${t.diffColsUnit}`
 
   const parts: string[] = []
-  if (colAdded > 0) parts.push(`+${colAdded} col`)
-  if (colMod > 0) parts.push(`~${colMod} col`)
-  if (colRem > 0) parts.push(`-${colRem} col`)
-  if (diff.indexes.length > 0) parts.push(`${diff.indexes.length} idx`)
+  if (colAdded > 0) parts.push(`+${colAdded} ${t.diffColUnit}`)
+  if (colMod > 0) parts.push(`~${colMod} ${t.diffColUnit}`)
+  if (colRem > 0) parts.push(`-${colRem} ${t.diffColUnit}`)
+  if (diff.indexes.length > 0)
+    parts.push(`${diff.indexes.length} ${t.diffIdxUnit}`)
   if (diff.constraints.length > 0)
-    parts.push(`${diff.constraints.length} constraint`)
-  if (diff.commentChange) parts.push('comment')
-  return `Modified · ${parts.join(', ') || 'metadata'}`
+    parts.push(`${diff.constraints.length} ${t.diffConstraintUnit}`)
+  if (diff.commentChange) parts.push(t.diffComment)
+  return `${t.diffModified} · ${parts.join(', ') || t.diffMetadata}`
 }
 
 const columnDiffClass = (col: ErdColumn): string => {
@@ -155,6 +162,7 @@ export const TableDetailDrawer = ({
   onSelectTable,
   onFocusTable,
 }: TableDetailDrawerProps) => {
+  const { t } = useI18n()
   const editMode = useEngineSlice(engine, (s) => s.editMode, false)
   const focusState = useEngineSlice(engine, (s) => s.focusState, null)
   const hiddenTableIds = useEngineSlice(
@@ -241,7 +249,7 @@ export const TableDetailDrawer = ({
     <aside
       className={styles.drawer}
       data-testid="cf-table-detail-drawer"
-      aria-label={`Table details for ${table.name}`}
+      aria-label={`${t.drawer.ariaLabelPrefix} ${table.name}`}
     >
       <div className={styles.header}>
         <div className={styles.headerRow}>
@@ -255,7 +263,7 @@ export const TableDetailDrawer = ({
             size="icon-xs"
             className={styles.closeBtn}
             onClick={onClose}
-            aria-label="Close table details"
+            aria-label={t.drawer.close}
             data-testid="cf-drawer-close"
           >
             <CloseIcon size={13} />
@@ -272,7 +280,7 @@ export const TableDetailDrawer = ({
             data-testid="cf-drawer-diff-summary"
           >
             <span className={diffStatusClass}>
-              {formatDiffSummary(tableDiff)}
+              {formatDiffSummary(tableDiff, t.drawer)}
             </span>
           </div>
         ) : null}
@@ -287,7 +295,7 @@ export const TableDetailDrawer = ({
             data-testid="cf-drawer-focus-1"
           >
             <FocusIcon size={12} />
-            Focus 1-hop
+            {t.drawer.focus1Hop}
           </Button>
           <Button
             variant="outline"
@@ -298,7 +306,7 @@ export const TableDetailDrawer = ({
             data-testid="cf-drawer-focus-2"
           >
             <FocusIcon size={12} />
-            Focus 2-hop
+            {t.drawer.focus2Hop}
           </Button>
           <Button
             variant="outline"
@@ -308,7 +316,7 @@ export const TableDetailDrawer = ({
             data-testid="cf-drawer-center"
           >
             <FitViewIcon size={12} />
-            Center
+            {t.drawer.center}
           </Button>
           <Button
             variant="outline"
@@ -318,7 +326,7 @@ export const TableDetailDrawer = ({
             data-testid="cf-drawer-toggle-hide"
           >
             {isHidden ? <EyeIcon size={12} /> : <EyeOffIcon size={12} />}
-            {isHidden ? 'Show' : 'Hide'}
+            {isHidden ? t.drawer.show : t.drawer.hide}
           </Button>
         </div>
       </div>
@@ -328,7 +336,7 @@ export const TableDetailDrawer = ({
           ref={tabListRef}
           className={styles.tabBar}
           role="tablist"
-          aria-label="Drawer mode"
+          aria-label={t.drawer.modeLabel}
         >
           <Button
             variant="outline"
@@ -341,7 +349,7 @@ export const TableDetailDrawer = ({
             onClick={() => setActiveTab('inspect')}
             data-testid="cf-drawer-tab-inspect"
           >
-            Inspect
+            {t.drawer.tabInspect}
           </Button>
           <Button
             variant="outline"
@@ -354,7 +362,7 @@ export const TableDetailDrawer = ({
             onClick={() => setActiveTab('edit')}
             data-testid="cf-drawer-tab-edit"
           >
-            Edit Schema
+            {t.drawer.tabEdit}
           </Button>
         </div>
       ) : null}
@@ -371,7 +379,7 @@ export const TableDetailDrawer = ({
           <>
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <span>Columns</span>
+                <span>{t.drawer.columns}</span>
                 <span className={styles.sectionCount}>
                   {table.columns.length}
                 </span>
@@ -410,17 +418,17 @@ export const TableDetailDrawer = ({
                           ) : null}
                           {col.diff?.kind === 'added' ? (
                             <span className={styles.diffTextAdded}>
-                              + added
+                              {t.drawer.colDiffAdded}
                             </span>
                           ) : null}
                           {col.diff?.kind === 'removed' ? (
                             <span className={styles.diffTextRemoved}>
-                              − removed
+                              {t.drawer.colDiffRemoved}
                             </span>
                           ) : null}
                           {col.diff?.kind === 'modified' ? (
                             <span className={styles.diffTextModified}>
-                              ~ modified
+                              {t.drawer.colDiffModified}
                             </span>
                           ) : null}
                         </div>
@@ -449,11 +457,11 @@ export const TableDetailDrawer = ({
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <span>Indexes</span>
+                <span>{t.drawer.indexes}</span>
                 <span className={styles.sectionCount}>{indexes.length}</span>
               </div>
               {indexes.length === 0 ? (
-                <div className={styles.emptyNote}>No indexes defined</div>
+                <div className={styles.emptyNote}>{t.drawer.noIndexes}</div>
               ) : (
                 <div className={styles.list} data-testid="cf-drawer-indexes">
                   {indexes.map((idx) => (
@@ -480,13 +488,13 @@ export const TableDetailDrawer = ({
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <span>Constraints</span>
+                <span>{t.drawer.constraints}</span>
                 <span className={styles.sectionCount}>
                   {constraints.length}
                 </span>
               </div>
               {constraints.length === 0 ? (
-                <div className={styles.emptyNote}>No constraints defined</div>
+                <div className={styles.emptyNote}>{t.drawer.noConstraints}</div>
               ) : (
                 <div
                   className={styles.list}
@@ -509,13 +517,11 @@ export const TableDetailDrawer = ({
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <span>Related Tables</span>
+                <span>{t.drawer.relatedTables}</span>
                 <span className={styles.sectionCount}>{related.length}</span>
               </div>
               {related.length === 0 ? (
-                <div className={styles.emptyNote}>
-                  No foreign key relationships
-                </div>
+                <div className={styles.emptyNote}>{t.drawer.noRelations}</div>
               ) : (
                 <div className={styles.list} data-testid="cf-drawer-relations">
                   {related.map((entry) => (
@@ -551,7 +557,7 @@ export const TableDetailDrawer = ({
                         size="icon-xs"
                         className={styles.relatedFocusBtn}
                         onClick={() => onFocusTable(entry.otherTableId, 1)}
-                        aria-label={`Focus 1-hop on ${entry.otherTableId}`}
+                        aria-label={`${t.drawer.focusRelatedPrefix} ${entry.otherTableId}`}
                       >
                         <FocusIcon size={12} />
                       </Button>

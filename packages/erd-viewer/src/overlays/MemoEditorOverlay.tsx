@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import { useEngineSlice } from '../state/useEngineSlice.ts'
 import styles from './MemoEditorOverlay.module.css'
 
@@ -20,6 +21,7 @@ const ActiveMemoTextarea = ({
   readonly engine: ErdEngine
   readonly memo: ErdMemo
 }) => {
+  const { t } = useI18n()
   const [draft, setDraft] = useState(memo.text)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -92,7 +94,8 @@ const ActiveMemoTextarea = ({
         }}
         onKeyDown={handleKeyDown}
         onBlur={() => handleCommit(draft)}
-        aria-label="Edit memo text"
+        placeholder={t.memo.placeholder}
+        aria-label={t.memo.ariaLabel}
         data-testid="cf-memo-editor-textarea"
       />
     </div>

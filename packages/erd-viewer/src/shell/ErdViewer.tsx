@@ -29,6 +29,13 @@ import {
   useRef,
   useState,
 } from 'react'
+import {
+  detectInitialLocale,
+  I18nProvider,
+  persistLocale,
+  useI18n,
+  type ViewerLocale,
+} from '../i18n/index.ts'
 import { MemoEditorOverlay } from '../overlays/MemoEditorOverlay.tsx'
 import { RootToastProvider, useToast } from '../primitives/RootToast.tsx'
 import { RootTooltipProvider } from '../primitives/RootTooltip.tsx'
@@ -57,6 +64,7 @@ export type ErdViewerProps = {
   readonly groups?: GroupsDocument
   readonly memos?: MemosDocument
   readonly initialLeftPaneOpen?: boolean
+  readonly initialLocale?: ViewerLocale
   readonly syncUrl?: boolean
   readonly headerSlot?: ReactNode
   readonly onEngineReady?: (engine: ErdEngine) => void
@@ -126,13 +134,14 @@ const ConnectingBanner = ({
 }: {
   readonly engine: ErdEngine | null
 }) => {
+  const { t } = useI18n()
   const connectingFrom = useEngineSlice(engine, (s) => s.connectingFrom, null)
   if (!engine || !connectingFrom) return null
 
   return (
     <div className={styles.connectingBanner} data-testid="cf-connecting-banner">
       <span>
-        Click a target table to create FK from{' '}
+        {t.connecting.promptPrefix}{' '}
         <strong>{connectingFrom.sourceTableId}</strong>
       </span>
       <Button
@@ -141,7 +150,7 @@ const ConnectingBanner = ({
         className={styles.connectingCancel}
         onClick={() => engine.cancelConnection()}
       >
-        Cancel (ESC)
+        {t.connecting.cancel}
       </Button>
     </div>
   )
@@ -311,6 +320,9 @@ const ErdViewerInner = ({
 }: ErdViewerProps) => {
   onShellRender?.()
 
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  tRef.current = t
   const pushToast = useToast()
   const canvasHostRef = useRef<HTMLDivElement | null>(null)
   const [engine, setEngine] = useState<ErdEngine | null>(null)
@@ -371,14 +383,11 @@ const ErdViewerInner = ({
         })
         if (created) {
           pushToastRef.current(
-            `Linked ${ev.sourceTableId}.${sourceColumn} → ${ev.targetTableId}.${targetColumn}`,
+            `${tRef.current.toast.linkedPrefix} ${ev.sourceTableId}.${sourceColumn} → ${ev.targetTableId}.${targetColumn}`,
             'success',
           )
         } else {
-          pushToastRef.current(
-            'Relation already exists between those columns',
-            'info',
-          )
+          pushToastRef.current(tRef.current.toast.relationExists, 'info')
         }
       },
     })
@@ -521,16 +530,16 @@ const ErdViewerInner = ({
       })
       onLayoutCompleteRef.current?.(result)
       pushToast(
-        `Tidy Up complete (${currentDoc.tables.length} tables in ${Math.round(result.elapsedMs)}ms${result.workerUsed ? ' · Web Worker' : ''})`,
+        `${t.toast.tidyCompletePrefix} (${currentDoc.tables.length} ${t.toast.tidyTablesUnit} · ${Math.round(result.elapsedMs)}ms${result.workerUsed ? ' · Web Worker' : ''})`,
         'success',
       )
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      pushToast(`Tidy Up failed: ${message}`, 'error')
+      pushToast(`${t.toast.tidyFailedPrefix}: ${message}`, 'error')
     } finally {
       setIsTidying(false)
     }
-  }, [engine, isTidying, pushToast])
+  }, [engine, isTidying, pushToast, t])
 
   const handleExportPng = useCallback(
     async (scope: ExportPngScope) => {
@@ -543,17 +552,17 @@ const ErdViewerInner = ({
         onExportCompleteRef.current?.({ scope, blob, elapsedMs })
         triggerBlobDownload(blob, `crowfoot-erd-${scope}.png`)
         pushToast(
-          `Exported ${scope === 'whole' ? 'Whole Diagram' : 'Current Viewport'} PNG (${Math.round(blob.size / 1024)} KB · ${Math.round(elapsedMs)}ms)`,
+          `${t.toast.exportedPrefix} ${scope === 'whole' ? t.toast.exportWholeLabel : t.toast.exportViewportLabel} (${Math.round(blob.size / 1024)} KB · ${Math.round(elapsedMs)}ms)`,
           'success',
         )
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        pushToast(`PNG Export failed: ${message}`, 'error')
+        pushToast(`${t.toast.exportFailedPrefix}: ${message}`, 'error')
       } finally {
         setIsExporting(false)
       }
     },
-    [engine, isExporting, pushToast],
+    [engine, isExporting, pushToast, t],
   )
 
   const handleCopyShareLink = useCallback(async () => {
@@ -579,8 +588,8 @@ const ErdViewerInner = ({
     }
 
     onShareLinkCopiedRef.current?.(fullUrl)
-    pushToast('Share link copied to clipboard', 'success')
-  }, [engine, pushToast])
+    pushToast(t.toast.shareLinkCopied, 'success')
+  }, [engine, pushToast, t])
 
   const liveTables = engine ? engine.getDocument().tables : erdDocument.tables
   const liveGroups = engine ? engine.getDocument().groups : erdDocument.groups
@@ -655,18 +664,35 @@ const ErdViewerInner = ({
   )
 }
 
-export const ErdViewer = (props: ErdViewerProps) => (
-  <DesignTheme
-    appearance="dark"
-    radius={6}
-    brand={CROWFOOT_BRAND}
-    className="cf-root"
-    data-testid="cf-erd-viewer"
-  >
-    <RootTooltipProvider>
-      <RootToastProvider>
-        <ErdViewerInner {...props} />
-      </RootToastProvider>
-    </RootTooltipProvider>
-  </DesignTheme>
-)
+export const ErdViewer = (props: ErdViewerProps) => {
+  const [locale, setLocaleState] = useState<ViewerLocale>(
+    () => props.initialLocale ?? detectInitialLocale(),
+  )
+
+  const handleSetLocale = useCallback(
+    (nextLocale: ViewerLocale) => {
+      setLocaleState(nextLocale)
+      persistLocale(nextLocale, props.syncUrl !== false)
+    },
+    [props.syncUrl],
+  )
+
+  return (
+    <DesignTheme
+      appearance="dark"
+      radius={6}
+      locale={locale}
+      brand={CROWFOOT_BRAND}
+      className="cf-root"
+      data-testid="cf-erd-viewer"
+    >
+      <I18nProvider locale={locale} setLocale={handleSetLocale}>
+        <RootTooltipProvider>
+          <RootToastProvider>
+            <ErdViewerInner {...props} />
+          </RootToastProvider>
+        </RootTooltipProvider>
+      </I18nProvider>
+    </DesignTheme>
+  )
+}

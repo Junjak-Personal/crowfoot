@@ -134,6 +134,13 @@
   color: var(--muted-foreground, var(--cf-text-muted));
 }
 
+.countMeta {
+  font-size: 11px;
+  font-family: var(--cf-font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground, var(--cf-text-muted));
+}
+
 .groupLabel {
   font-size: 11px;
   color: var(--cf-text-secondary);
@@ -172,6 +179,10 @@
   background: var(--background, var(--cf-bg-canvas));
   color: var(--muted-foreground, var(--cf-text-muted));
   font-size: 11px;
+}
+
+.footerCount {
+  font-variant-numeric: tabular-nums;
 }
 
 .empty {

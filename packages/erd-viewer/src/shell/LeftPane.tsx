@@ -7,6 +7,7 @@ import type {
 import { Button, Input } from '@junjak-personal/design-system'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useRef, useState } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -53,6 +54,7 @@ export const LeftPane = ({
   onClose,
   onSelectTable,
 }: LeftPaneProps) => {
+  const { t } = useI18n()
   const activeTableId = useEngineSlice(engine, (s) => s.activeTableId, null)
   const hiddenTableIds = useEngineSlice(
     engine,
@@ -117,12 +119,12 @@ export const LeftPane = ({
     <aside
       className={styles.pane}
       data-testid="cf-left-pane"
-      aria-label="Tables sidebar"
+      aria-label={t.leftPane.ariaLabel}
     >
       <div className={styles.header}>
         <div className={styles.headerTop}>
           <div className={styles.titleRow}>
-            <span className={styles.title}>Tables</span>
+            <span className={styles.title}>{t.leftPane.title}</span>
             <span className={styles.count} data-testid="cf-left-pane-count">
               {model.matchedTableCount} / {model.totalTableCount}
             </span>
@@ -132,7 +134,7 @@ export const LeftPane = ({
             size="icon-xs"
             className={styles.closeBtn}
             onClick={onClose}
-            aria-label="Collapse sidebar"
+            aria-label={t.leftPane.collapseSidebar}
             data-testid="cf-left-pane-close"
           >
             <CloseIcon size={13} />
@@ -144,10 +146,10 @@ export const LeftPane = ({
           <Input
             type="text"
             className={styles.searchInput}
-            placeholder="Filter tables..."
+            placeholder={t.leftPane.filterPlaceholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Filter tables"
+            aria-label={t.leftPane.filterAriaLabel}
             data-testid="cf-left-pane-search"
           />
           {query ? (
@@ -156,7 +158,7 @@ export const LeftPane = ({
               size="icon-xs"
               className={styles.clearBtn}
               onClick={() => setQuery('')}
-              aria-label="Clear filter"
+              aria-label={t.leftPane.clearFilter}
             >
               <CloseIcon size={11} />
             </Button>
@@ -173,7 +175,7 @@ export const LeftPane = ({
               onClick={() => setChangedOnly((prev) => !prev)}
               data-testid="cf-left-pane-changed-filter"
             >
-              Changed only
+              {t.leftPane.changedOnly}
             </Button>
           ) : (
             <span />
@@ -186,7 +188,7 @@ export const LeftPane = ({
               onClick={handleShowAll}
               data-testid="cf-left-pane-show-all"
             >
-              Show all
+              {t.leftPane.showAll}
             </Button>
             <Button
               variant="outline"
@@ -195,7 +197,7 @@ export const LeftPane = ({
               onClick={handleHideAll}
               data-testid="cf-left-pane-hide-all"
             >
-              Hide all
+              {t.leftPane.hideAll}
             </Button>
           </div>
         </div>
@@ -207,7 +209,7 @@ export const LeftPane = ({
         data-testid="cf-left-pane-list"
       >
         {model.rows.length === 0 ? (
-          <div className={styles.emptyState}>No matching tables</div>
+          <div className={styles.emptyState}>{t.leftPane.empty}</div>
         ) : (
           <div
             className={styles.virtualInner}
@@ -295,8 +297,8 @@ export const LeftPane = ({
                       onClick={() => handleToggleVisibility(row.table.id)}
                       aria-label={
                         isHidden
-                          ? `Show ${row.table.name}`
-                          : `Hide ${row.table.name}`
+                          ? `${t.leftPane.showTable} ${row.table.name}`
+                          : `${t.leftPane.hideTable} ${row.table.name}`
                       }
                       data-testid={`cf-table-eye-${row.table.id}`}
                     >

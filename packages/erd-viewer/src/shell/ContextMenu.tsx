@@ -6,6 +6,7 @@ import type {
 import { TINT_COLOR_KEYS } from '@crowfoot/schema'
 import { Button, Separator } from '@junjak-personal/design-system'
 import { useEffect, useRef } from 'react'
+import { useI18n } from '../i18n/index.ts'
 import {
   CopyIcon,
   EditIcon,
@@ -32,9 +33,13 @@ export type ContextMenuProps = {
 const ColorRow = ({
   onPick,
   allowClear = true,
+  colorAriaPrefix,
+  clearColorLabel,
 }: {
   readonly onPick: (color: TintColorKey | undefined) => void
   readonly allowClear?: boolean
+  readonly colorAriaPrefix: string
+  readonly clearColorLabel: string
 }) => (
   <div className={styles.swatchRow}>
     {TINT_COLOR_KEYS.map((color) => (
@@ -44,7 +49,7 @@ const ColorRow = ({
         className={styles.swatch}
         style={{ background: `var(--cf-tint-${color})` }}
         onClick={() => onPick(color)}
-        aria-label={`Color ${color}`}
+        aria-label={`${colorAriaPrefix} ${color}`}
       />
     ))}
     {allowClear ? (
@@ -52,7 +57,7 @@ const ColorRow = ({
         type="button"
         className={`${styles.swatch} ${styles.swatchClear}`}
         onClick={() => onPick(undefined)}
-        aria-label="Clear color"
+        aria-label={clearColorLabel}
       >
         ×
       </button>
@@ -71,6 +76,7 @@ export const ContextMenu = ({
   onTidyUp,
   onSelectTable,
 }: ContextMenuProps) => {
+  const { t } = useI18n()
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -117,7 +123,7 @@ export const ContextMenu = ({
     >
       {target.kind === 'none' ? (
         <>
-          <div className={styles.sectionLabel}>Canvas</div>
+          <div className={styles.sectionLabel}>{t.contextMenu.canvas}</div>
           <Button
             variant="outline"
             size="xs"
@@ -136,7 +142,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-add-memo"
           >
             <MemoIcon size={13} />
-            Add Memo here
+            {t.contextMenu.addMemoHere}
           </Button>
           <Button
             variant="outline"
@@ -147,7 +153,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-fit-view"
           >
             <FitViewIcon size={13} />
-            Fit to View
+            {t.contextMenu.fitToView}
           </Button>
           <Button
             variant="outline"
@@ -158,7 +164,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-tidy-up"
           >
             <SparklesIcon size={13} />
-            Tidy Up (ELK)
+            {t.contextMenu.tidyUpElk}
           </Button>
         </>
       ) : null}
@@ -175,7 +181,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-open-details"
           >
             <TableIcon size={13} />
-            Open Details
+            {t.contextMenu.openDetails}
           </Button>
           <Button
             variant="outline"
@@ -186,7 +192,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-focus-1"
           >
             <FocusIcon size={13} />
-            Focus 1-hop
+            {t.contextMenu.focus1Hop}
           </Button>
           <Button
             variant="outline"
@@ -197,11 +203,13 @@ export const ContextMenu = ({
             data-testid="cf-ctx-focus-2"
           >
             <FocusIcon size={13} />
-            Focus 2-hop
+            {t.contextMenu.focus2Hop}
           </Button>
           <Separator className={styles.separator} />
-          <div className={styles.sectionLabel}>Color</div>
+          <div className={styles.sectionLabel}>{t.contextMenu.color}</div>
           <ColorRow
+            colorAriaPrefix={t.contextMenu.colorAriaPrefix}
+            clearColorLabel={t.contextMenu.clearColor}
             onPick={(color) =>
               run(() => engine.setTablesColor([target.tableId], color))
             }
@@ -219,7 +227,7 @@ export const ContextMenu = ({
               data-testid="cf-ctx-remove-from-group"
             >
               <TrashIcon size={13} />
-              Remove from group
+              {t.contextMenu.removeFromGroup}
             </Button>
           ) : (
             <Button
@@ -230,7 +238,7 @@ export const ContextMenu = ({
               onClick={() =>
                 run(() =>
                   engine.createGroup(
-                    `Group ${doc.groups.length + 1}`,
+                    `${t.contextMenu.groupFallback} ${doc.groups.length + 1}`,
                     [target.tableId],
                     'sky',
                   ),
@@ -239,7 +247,7 @@ export const ContextMenu = ({
               data-testid="cf-ctx-create-group"
             >
               <PlusIcon size={13} />
-              New group from table
+              {t.contextMenu.newGroupFromTable}
             </Button>
           )}
           <Button
@@ -256,7 +264,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-start-connection"
           >
             <LinkIcon size={13} />
-            Connect relation (FK)
+            {t.contextMenu.connectRelation}
           </Button>
           <Button
             variant="outline"
@@ -269,7 +277,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-hide-table"
           >
             <EyeOffIcon size={13} />
-            Hide table
+            {t.contextMenu.hideTable}
           </Button>
         </>
       ) : null}
@@ -277,7 +285,8 @@ export const ContextMenu = ({
       {target.kind === 'group-header' ? (
         <>
           <div className={styles.sectionLabel}>
-            {doc.groups.find((g) => g.id === target.groupId)?.name ?? 'Group'}
+            {doc.groups.find((g) => g.id === target.groupId)?.name ??
+              t.contextMenu.groupFallback}
           </div>
           <Button
             variant="outline"
@@ -288,12 +297,14 @@ export const ContextMenu = ({
             data-testid="cf-ctx-select-group-members"
           >
             <TableIcon size={13} />
-            Select all members
+            {t.contextMenu.selectAllMembers}
           </Button>
           <Separator className={styles.separator} />
-          <div className={styles.sectionLabel}>Group color</div>
+          <div className={styles.sectionLabel}>{t.contextMenu.groupColor}</div>
           <ColorRow
             allowClear={false}
+            colorAriaPrefix={t.contextMenu.colorAriaPrefix}
+            clearColorLabel={t.contextMenu.clearColor}
             onPick={(color) =>
               run(() => engine.updateGroup(target.groupId, { color }))
             }
@@ -309,14 +320,14 @@ export const ContextMenu = ({
             data-testid="cf-ctx-ungroup"
           >
             <TrashIcon size={13} />
-            Ungroup
+            {t.contextMenu.ungroup}
           </Button>
         </>
       ) : null}
 
       {target.kind === 'memo' || target.kind === 'memo-handle' ? (
         <>
-          <div className={styles.sectionLabel}>Memo</div>
+          <div className={styles.sectionLabel}>{t.contextMenu.memo}</div>
           <Button
             variant="outline"
             size="xs"
@@ -331,7 +342,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-edit-memo"
           >
             <EditIcon size={13} />
-            Edit text
+            {t.contextMenu.editText}
           </Button>
           <Button
             variant="outline"
@@ -342,11 +353,13 @@ export const ContextMenu = ({
             data-testid="cf-ctx-duplicate-memo"
           >
             <CopyIcon size={13} />
-            Duplicate
+            {t.contextMenu.duplicate}
           </Button>
           <Separator className={styles.separator} />
-          <div className={styles.sectionLabel}>Memo color</div>
+          <div className={styles.sectionLabel}>{t.contextMenu.memoColor}</div>
           <ColorRow
+            colorAriaPrefix={t.contextMenu.colorAriaPrefix}
+            clearColorLabel={t.contextMenu.clearColor}
             onPick={(color) =>
               run(() => engine.setMemosColor([target.memoId], color))
             }
@@ -362,7 +375,7 @@ export const ContextMenu = ({
             data-testid="cf-ctx-delete-memo"
           >
             <TrashIcon size={13} />
-            Delete memo
+            {t.contextMenu.deleteMemo}
           </Button>
         </>
       ) : null}
