@@ -24,8 +24,7 @@ jobs:
 
       - uses: ./.github/actions/pnpm-setup
 
-      - name: Upgrade npm for trusted publishing
-        run: npm install -g npm@^11.5.1
+      # Node 26.15.1 bundles npm 11.21.3, which supports OIDC trusted publishing.
 
       - name: Verify tag matches crowfoot version
         env:
