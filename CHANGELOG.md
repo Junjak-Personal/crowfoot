@@ -12,6 +12,20 @@ is where a breaking change may appear.
 
 ## Unreleased
 
+## 2.4.0
+
+### Changed
+
+- **Switched project license to MIT.**
+  Starting with `2.4.0`, `crowfoot` (which has been a 100% clean-room codebase since `2.0.0`) is licensed under the **MIT License** (`Copyright (c) 2026 Junjak`). Updated the root `LICENSE`, all workspace `package.json` manifests (`crowfoot`, `@crowfoot/schema`, `@crowfoot/erd-engine`, `@crowfoot/erd-viewer`), `README.md`, and bundled static site/tarball `LICENSE` artifacts.
+
+### Fixed
+
+- **Updated `demo/README.md` and `assets/crowfoot-logo.svg` for v2 CLI and Canvas2D.**
+  Fixed stale v1 CLI flags (`--input demo/migrations` directory replay and `erd arrange --layout-dir`), updated the `--strict` / `unparsed` description, replaced the legacy React Flow DOM inspection snippet with `crowfoot erd arrange --check`, and removed the obsolete `NOTICE` header comment from `assets/crowfoot-logo.svg`.
+- **Resolved CSS selector specificity warning in `TableDetailDrawer.module.css`.**
+  Reordered `.relatedJumpBtn:hover .relatedName` after `.relatedName` to satisfy Biome's `noDescendingSpecificity` rule with zero lint warnings across all packages.
+
 ## 2.3.0
 
 ### Added

@@ -15,9 +15,9 @@
     "type": "git",
     "url": "git+https://github.com/Junjak-Personal/crowfoot.git"
   },
-  "license": "Apache-2.0",
+  "license": "MIT",
   "private": false,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "publishConfig": {
     "access": "public"
